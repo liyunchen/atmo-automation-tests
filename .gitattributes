@@ -1,0 +1,26 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+
+# Atmo hashes these 22 files byte for byte. Preserve the reviewed line endings.
+/package.json -text !eol
+/package-lock.json -text !eol
+/vitest.config.ts -text !eol
+/tsconfig.json -text !eol
+/scripts/框架/run-layer.mjs -text !eol
+/scripts/框架/preflight.mjs -text !eol
+/scripts/框架/security-scan.mjs -text !eol
+/scripts/框架/empty-test-scan.mjs -text !eol
+/scripts/windows/report.mjs -text !eol
+/scripts/windows/plans.mjs -text !eol
+/fixtures/env.ts -text !eol
+/fixtures/helpers.ts -text !eol
+/fixtures/electron-app.ts -text !eol
+/fixtures/cdp-filter-proxy.ts -text !eol
+/fixtures/auth-provider.ts -text !eol
+/fixtures/web-app.ts -text !eol
+/fixtures/windows-run.ts -text !eol
+/specs/主流程回归/20-desktop-e2e.spec.ts -text !eol
+/specs/主流程回归/22-main-flow.spec.ts -text !eol
+/fixtures/media-catalog/ok_500x500.jpg -text !eol
+/fixtures/media-catalog/real_cat.jpg -text !eol
+/fixtures/media-catalog/2110011724780969984_c46c021b.mp4 -text !eol
