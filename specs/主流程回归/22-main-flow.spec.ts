@@ -359,9 +359,9 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
     sessions.B = r.url;
     expect(r.cost).toBeGreaterThan(0);
     await navigate(page, sessions.A!);
-    await waitFor(async () => (await modelChipText(page)).includes(MODELS.glmFlash.name), { timeoutMs: 30_000, intervalMs: 500, message: `回到会话 A 后模型应为 ${MODELS.glmFlash.name}（实际 ${await modelChipText(page)}）` });
+    await waitForModelChip(page, MODELS.glmFlash.name, "回到会话 A 后", 30_000);
     await navigate(page, sessions.B!);
-    await waitFor(async () => (await modelChipText(page)).includes(MODELS.deepseekFlash.name), { timeoutMs: 30_000, intervalMs: 500, message: `回到会话 B 后模型应为 ${MODELS.deepseekFlash.name}（实际 ${await modelChipText(page)}）` });
+    await waitForModelChip(page, MODELS.deepseekFlash.name, "回到会话 B 后", 30_000);
   }, PAID_TIMEOUT_MS);
 
   it(caseTitle("W-032", "P1", `会话内切换到 ${MODELS.qwenFlash.name} 追问：同一会话新增一轮回复`), async () => {
@@ -1020,8 +1020,43 @@ async function settledCredits(page: Page): Promise<number> {
   return last;
 }
 
+const MODEL_CHIP = ".model-chip:visible";
+
+function normalizeModelLabel(label: string): string {
+  return label.replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
+}
+
 async function modelChipText(page: Page): Promise<string> {
-  return (await page.locator(".model-chip:visible").first().innerText({ timeout: 1000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+  // 切换时模型入口可能重建。只接受唯一的可见回显，不从弹出菜单、消息或其他按钮猜测。
+  let labels = await page.locator(MODEL_CHIP).allInnerTexts();
+  if (!labels.length) {
+    labels = await page.locator(".home-input-area:visible, .chat-input-area:visible")
+      .getByRole("button", { name: /^(?:选择模型|切换模型|Select model|Switch model)$/i })
+      .filter({ visible: true }).allInnerTexts();
+  }
+  return labels.length === 1 ? normalizeModelLabel(labels[0]) : "";
+}
+
+export function matchesModelLabel(label: string, modelName: string): boolean {
+  // 型号本身必须完整一致。客户端可能把思考强度紧贴在名称后面，如「GLM 5.3 Flash最高」。
+  const exact = new RegExp(`^${escapeRe(modelName)}(?:\\s*(?:最高|很高|高|中|低|关闭|Maximum|Highest|Very high|High|Medium|Low|Off))?$`);
+  return exact.test(normalizeModelLabel(label));
+}
+
+async function waitForModelChip(page: Page, name: string, context: string, timeoutMs = 10_000): Promise<void> {
+  let observed = "";
+  await waitFor(async () => {
+    observed = await modelChipText(page);
+    return matchesModelLabel(observed, name);
+  }, {
+    timeoutMs,
+    intervalMs: 300,
+    // waitFor 只在超时时取 message，不能在首次轮询前把空值写死。
+    get message() {
+      return `${context}未确认模型 ${name}，${observed ? `最后回显为「${observed}」` : "未读到唯一可见的模型标签"}`;
+    },
+  });
+  step(`${context}已确认模型「${observed}」`);
 }
 
 const MODEL_LIST = ".model-dropdown-content:visible .model-list-scroll-area:visible";
@@ -1029,7 +1064,7 @@ const MODEL_THINKING = ".model-thinking-content:visible";
 const MODEL_SUBMENU = ".model-submenu-content:visible";
 
 async function openModelList(page: Page): Promise<Locator> {
-  const chip = page.locator(".model-chip:visible").first();
+  const chip = page.locator(MODEL_CHIP).first();
   const thinking = page.locator(MODEL_THINKING).first();
   const list = page.locator(MODEL_LIST).first();
   const loading = page.getByText(/引擎加载中|engine loading/i);
@@ -1157,8 +1192,7 @@ export async function selectModel(page: Page, model: { name: string; vendor: str
   // 鼠标从厂商移到子菜单会经过其它分组导致子菜单切换，直接触发菜单项点击
   await item.evaluate((el) => ((el.closest(".model-menu-item") ?? el.closest(".model-item-content") ?? el) as HTMLElement).click(), undefined, { timeout: 2000 });
   await page.keyboard.press("Escape").catch(() => undefined);
-  const exact = new RegExp(`^${escapeRe(model.name)}(?:\\s*(?:高|中|低|关闭|High|Medium|Low|Off))?$`);
-  await waitFor(async () => exact.test(await modelChipText(page)), { timeoutMs: 10_000, intervalMs: 300, message: `模型未切换为 ${model.name}（当前 ${await modelChipText(page)}）` });
+  await waitForModelChip(page, model.name, "选择后");
 }
 
 function escapeRe(text: string): string {
