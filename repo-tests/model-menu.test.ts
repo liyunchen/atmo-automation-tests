@@ -2,8 +2,11 @@
 // 仅用本机 Chromium 的离线 DOM，导入模块 22 前强制禁用实机套件。
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
-vi.hoisted(() => { process.env.NAVOS_TEST_LAYER = "offline"; });
-import { matchesModelLabel, openHistoryChat, selectModel } from "../specs/主流程回归/22-main-flow.spec.ts";
+vi.hoisted(() => {
+  process.env.NAVOS_TEST_LAYER = "offline";
+  process.env.NAVOS_L5_TARGET = "web";
+});
+import { enterGenMode, matchesModelLabel, openHistoryChat, selectModel } from "../specs/主流程回归/22-main-flow.spec.ts";
 
 const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
@@ -210,4 +213,36 @@ it("回到 A 显示钛极时保留真实错误，不重选 GLM 或重发消息",
   await setupHistory("wrong-model");
   await expect(openHistoryChat(page, chatA, glm.name, 800)).rejects.toThrow(/回到会话 A 后未确认模型 GLM.*钛极 ultra 高/);
   expect(await page.locator("output").textContent()).toBe("A");
+});
+
+const home = "https://navos.test/1700/assistant/home";
+
+it.each([
+  { mode: "图片生成" as const, model: "Seedream 5 Lite", balances: [1200, 1100, 1100] },
+  { mode: "视频生成" as const, model: "Seedance 2.0", balances: [1200, 1200] },
+])("Web $mode 先刷新当前页至余额稳定，再进入生成模式", async ({ mode, model, balances }) => {
+  // 只跳过采样间隔，保留 Chromium 的真实页面重载和 DOM 读取。
+  vi.spyOn(page, "waitForTimeout").mockResolvedValue(undefined);
+  let loads = 0;
+  await page.route(home, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `
+    <span class="header-credits__value">${balances[loads++]}</span>
+    <button class="plus-btn" onclick="document.querySelector('#option').hidden = false">+</button>
+    <button id="option" hidden onclick="document.querySelector('#selection').hidden = false">${mode}</button>
+    <div class="home-input-area"><span class="trigger-name">Navos</span>
+      <div id="selection" hidden>${mode}<span class="gms-trigger__label">${model}</span></div>
+    </div>` }));
+  await page.goto(home);
+  await enterGenMode(page, mode, model);
+  expect(loads).toBe(balances.length);
+  expect(page.url()).toBe(home);
+  expect(await page.locator("#selection").isVisible()).toBe(true);
+});
+
+it("Web 采样刷新失败时原样抛错，不继续选择图片模型", async () => {
+  await page.setContent('<span class="header-credits__value">1200</span>');
+  vi.spyOn(page, "waitForTimeout").mockResolvedValue(undefined);
+  const error = new Error("navigation failed");
+  const reload = vi.spyOn(page, "reload").mockRejectedValue(error);
+  await expect(enterGenMode(page, "图片生成", "Seedream 5 Lite")).rejects.toBe(error);
+  expect(reload).toHaveBeenCalledTimes(1);
 });

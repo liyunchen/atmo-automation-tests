@@ -960,7 +960,7 @@ async function navigate(page: Page, url: string): Promise<void> {
 /** 重新加载当前页：Web 整页刷新；桌面端离开再回来（重新挂载页面、重新拉数据），避免断开本地网关通道 */
 async function refresh(page: Page): Promise<void> {
   if (!DESKTOP) {
-    await refresh(page);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 90_000 });
     return;
   }
   const here = page.url();
@@ -1245,7 +1245,7 @@ async function useMainAgent(page: Page): Promise<void> {
   console.log(`[智能体] 已从「${current}」切回 Navos`);
 }
 
-async function enterGenMode(page: Page, mode: "图片生成" | "视频生成", model: string): Promise<void> {
+export async function enterGenMode(page: Page, mode: "图片生成" | "视频生成", model: string): Promise<void> {
   // 余额基准必须在进入生成模式之前取：取基准时会刷新页面，刷新会清空输入框、退出生成模式，
   // 消息就变成普通对话，智能体改走「调用工具」路径并自选模型（2026-12-10 实测多扣约 1,300 积分）
   step(`准备${mode}，等待基准余额稳定，再选择 ${model}`);
