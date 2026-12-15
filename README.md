@@ -24,6 +24,19 @@
 └── repo-tests/             不入产品仓的 navos-mind 迁移契约测试（由 ../../脚本/run_repo_contract_tests.sh 使用）
 ```
 
+## 脚本仓库与同步
+
+自 2026-12-15 起，Navos 自动化脚本只从 [公司 Git 仓库](https://git.tec-do.com/qa/atmo-automation-tests.git) 拉取并向该仓库推送。原 GitHub 脚本仓库停止同步。此约定只适用于独立的 `自动化测试/` 工程。
+
+新机器执行 `git clone https://git.tec-do.com/qa/atmo-automation-tests.git 自动化测试`。已有克隆的机器须各自切换一次，在**脚本仓库根目录**执行：
+
+```bash
+git remote set-url origin https://git.tec-do.com/qa/atmo-automation-tests.git
+git remote -v
+```
+
+确认 `origin` 的 fetch 和 push 都只有上述地址。若之前单独配置过推送地址，在脚本仓库运行 `git config --local --unset-all remote.origin.pushurl`，再核对 `git remote -v`。在工作区干净的 `main` 上运行 `git pull --ff-only origin main` 更新脚本。
+
 ## 一次性准备
 
 ```bash
