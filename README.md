@@ -28,6 +28,8 @@
 
 2026-12-15 更新：Navos 自动化脚本恢复使用 [GitHub 仓库](https://github.com/liyunchen/atmo-automation-tests.git) 作为唯一远端。暂不使用公司 Git。此约定只适用于独立的 `自动化测试/` 工程。
 
+脚本改动验证通过并合入 `main` 后，默认推送至 GitHub。确认远端提交号后，由用户在另一台机器拉取该版本并部署到内网。涉及 Navos L5 脚本包时，部署前还需核对完整 SHA-256 与内网 API、执行端连接器的已批准指纹。
+
 新机器执行 `git clone https://github.com/liyunchen/atmo-automation-tests.git 自动化测试`。之前切换到公司 Git 的机器须各自切回一次，在**脚本仓库根目录**执行：
 
 ```bash
