@@ -26,12 +26,12 @@
 
 ## 脚本仓库与同步
 
-自 2026-12-15 起，Navos 自动化脚本只从 [公司 Git 仓库](https://git.tec-do.com/qa/atmo-automation-tests.git) 拉取并向该仓库推送。原 GitHub 脚本仓库停止同步。此约定只适用于独立的 `自动化测试/` 工程。
+2026-12-15 更新：Navos 自动化脚本恢复使用 [GitHub 仓库](https://github.com/liyunchen/atmo-automation-tests.git) 作为唯一远端。暂不使用公司 Git。此约定只适用于独立的 `自动化测试/` 工程。
 
-新机器执行 `git clone https://git.tec-do.com/qa/atmo-automation-tests.git 自动化测试`。已有克隆的机器须各自切换一次，在**脚本仓库根目录**执行：
+新机器执行 `git clone https://github.com/liyunchen/atmo-automation-tests.git 自动化测试`。之前切换到公司 Git 的机器须各自切回一次，在**脚本仓库根目录**执行：
 
 ```bash
-git remote set-url origin https://git.tec-do.com/qa/atmo-automation-tests.git
+git remote set-url origin https://github.com/liyunchen/atmo-automation-tests.git
 git remote -v
 ```
 
