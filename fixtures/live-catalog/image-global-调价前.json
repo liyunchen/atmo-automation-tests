@@ -1,0 +1,414 @@
+{
+ "revision": "image-8d287584f8c719a7",
+ "defaultModelId": "gpt-image-2",
+ "models": [
+  {
+   "id": "gpt-image-2",
+   "name": "GPT Image 2",
+   "descriptionKey": "hub.mediaCatalog.models.gptImage2.description",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1024x1024",
+        "2048x1152",
+        "1536x1152",
+        "1152x1536",
+        "1152x2048"
+       ],
+       "default": "1024x1024",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "n": {
+       "type": "integer",
+       "allowed": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "default": 1,
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.count"
+      },
+      "quality": {
+       "type": "string",
+       "allowed": [
+        "low",
+        "medium",
+        "high",
+        "auto"
+       ],
+       "default": "auto",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.quality"
+      },
+      "background": {
+       "type": "string",
+       "allowed": [
+        "opaque",
+        "transparent",
+        "auto"
+       ],
+       "default": "auto",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.background"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 16,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2-se",
+   "name": "GPT Image 2 SE",
+   "descriptionKey": "hub.mediaCatalog.models.gptImage2Se.description",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1024x1024",
+        "2048x1152",
+        "1536x1152",
+        "1152x1536",
+        "1152x2048"
+       ],
+       "default": "1024x1024",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "n": {
+       "type": "integer",
+       "allowed": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "default": 1,
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.count"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 4,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2.5-flare",
+   "name": "GPT Image 2.5 Flare",
+   "descriptionKey": "hub.mediaCatalog.models.gptImage25Flare.description",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1024x1024",
+        "2048x1152",
+        "1536x1152",
+        "1152x1536",
+        "1152x2048"
+       ],
+       "default": "1024x1024",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "n": {
+       "type": "integer",
+       "allowed": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "default": 1,
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.count"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 16,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpt-image-2.5-sunburst",
+   "name": "GPT Image 2.5 Sunburst",
+   "descriptionKey": "hub.mediaCatalog.models.gptImage25Sunburst.description",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1024x1024",
+        "2048x1152",
+        "1536x1152",
+        "1152x1536",
+        "1152x2048"
+       ],
+       "default": "1024x1024",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "n": {
+       "type": "integer",
+       "allowed": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "default": 1,
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.count"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 16,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "nano-banana-2",
+   "name": "Nano Banana 2",
+   "descriptionKey": "hub.mediaCatalog.models.nanoBanana2.description",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "512",
+        "1K",
+        "2K",
+        "4K"
+       ],
+       "default": "1K",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 4,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "__capturedAt": "2026-12-07T03:16:37.535Z"
+}

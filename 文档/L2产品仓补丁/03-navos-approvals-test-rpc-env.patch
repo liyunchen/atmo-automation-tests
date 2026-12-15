@@ -1,0 +1,23 @@
+diff --git a/extensions/navos-approvals/before-tool-call.test.ts b/extensions/navos-approvals/before-tool-call.test.ts
+index f72a5318ba1..c70dd5c4675 100644
+--- a/extensions/navos-approvals/before-tool-call.test.ts
++++ b/extensions/navos-approvals/before-tool-call.test.ts
+@@ -47,6 +47,10 @@ describe("handleConnectorBeforeToolCall", () => {
+ 
+   beforeEach(() => {
+     process.env.NAVOS_REGION = "cn";
++    // before-tool-call.ts 的 isNavosCliAvailable() 要求 RPC 端口与令牌同时存在才启用审批闸门（纯 Web gateway 不走审批）。
++    // 不设置它们时闸门被整体旁路，下面所有「应当要求审批」的断言都会拿到 undefined。
++    vi.stubEnv("NAVOS_RPC_PORT", "39201");
++    vi.stubEnv("NAVOS_RPC_TOKEN", "test-token");
+     resolveFamily.mockReset();
+     readAuthorized.mockReset();
+     enableViaCli.mockReset();
+@@ -56,6 +60,7 @@ describe("handleConnectorBeforeToolCall", () => {
+   });
+ 
+   afterEach(() => {
++    vi.unstubAllEnvs();
+     if (prevRegion === undefined) delete process.env.NAVOS_REGION;
+     else process.env.NAVOS_REGION = prevRegion;
+   });

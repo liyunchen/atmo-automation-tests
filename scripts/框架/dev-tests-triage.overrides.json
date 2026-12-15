@@ -1,0 +1,225 @@
+{
+  "_说明": "人工核实结论。key 为失败文件/包（与 triage 表格里一致）。kind: ENV=缺环境/测试基建；ROT=测试与代码不同步；PRICE=价格口径需产品确认；UNKNOWN=线索不足。verified=true 表示已复现并有证据；false 表示仅为线索。证据中的 commit 日期取自 git log，本机复现命令见 README。",
+  "src/views/Assistant/Home/PersonaScenes/usePersonaScenesV2.test.ts": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "被测 usePersonaScenesV2.ts（2026-10-15 357718a264e）已改为 `const { t, locale, messages } = useI18n()` 并在 computed 里读 messages.value；测试（2026-09-29）mock 的 useI18n 只返回 { locale, t }，messages 为 undefined。",
+    "suggest": "测试 mock 补 messages（ref({})）。"
+  },
+  "src/i18n/index.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "localeLoader.ts 静态 import ./locales/zh-CN.json；apps/web/.gitignore 忽略 src/i18n/locales/*（仅 .gitkeep 入库），文案包由构建期拉取。干净 checkout 下这两个测试必然找不到模块。",
+    "suggest": "测试里 vi.mock 该 JSON，或在 CI 先拉取文案包再跑；二选一由开发定。"
+  },
+  "src/i18n/localeLoader.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 src/i18n/index.test.ts：./locales/zh-CN.json 被 gitignore，干净 checkout 不存在。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/converter.status-reject.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "被测链路 pathConverter.ts → client/electronApi.ts 在模块加载时执行 `Boolean(window.electronAPI)`（该行自 2026-05-21 初始提交未变），而 apps/web/vitest.config.ts 为 environment:'node'。加 `--environment jsdom` 后同类 3 个文件 15 条全部通过。",
+    "suggest": "这类文件加 `// @vitest-environment jsdom`，或 electronApi.ts 改成 typeof window 守卫。"
+  },
+  "src/views/Assistant/utils/converter.video-task.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts（import 期访问 window）。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/converter.timestamp.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts（import 期访问 window）；jsdom 下通过。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/converter.insufficient-credits.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/converter.input-delta.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/converter.error-history.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/utils/useChatHistory.render-order.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "同 converter.status-reject.test.ts；jsdom 下通过。",
+    "suggest": "同上。"
+  },
+  "src/services/releases.test.ts": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "被测 releases.ts（2026-09-24 2537ce0e07b）改为「按当前 i18n 语言拉取更新日志，缺失时回退 en」；测试（2026-09-15）仍断言「中文不回退英文」「不支持的语言桶在无英文时不回退」，与新行为相反。",
+    "suggest": "按新行为改断言（或确认产品是否要保留不回退）。"
+  },
+  "src/views/Assistant/Chat/components/MessageThinkingBlock.contract.test.ts": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "这是读源码文本的契约测试：断言 MessageThinkingBlock.vue 含 `const isTimelineExpanded = ref(false)`、`--rt-process-line-height: 24px`。组件已于 2026-10-16 重构（isTimelineExpanded 现在只作为模板变量出现），测试最后修改在 2026-09-23。",
+    "suggest": "改成行为测试，或更新字面量。"
+  },
+  "src/views/Assistant/Chat/components/videoTaskTerminalStatus.contract.test.ts": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "读源码文本断言 MessageItem.vue 含 `acceptTasks.findIndex`；该逻辑已不在 MessageItem.vue（该文件 2026-10-15 改动，测试 2026-08-27 后未更新）。",
+    "suggest": "同上。"
+  },
+  "src/views/Assistant/Home/composables-v2/useTemplateApplyV2.test.ts": {
+    "kind": "ROT",
+    "verified": false,
+    "why": "线索：f78041346e9（2026-10-15「支持模板附件自定义展示名称」）改了附件传参形态，测试仍断言按 URL 数组调用 addFiles。",
+    "suggest": "开发确认。"
+  },
+  "src/main/connector/common/ipc.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "apps/navos/vitest.config.ts 没有 define `__REGION__`（electron.vite.config.ts 才有，自 2026-05-21 未补），任何间接 import constants/region.ts 的测试都在加载期 ReferenceError。临时注入 region.config/global.json 后 23/24 通过；剩 1 条是真失配：connector:list 返回条目有 10 个字段，测试期望 8 个（企业微信 CLI 连接器 2026-09-15 新增字段，测试 2026-09-08）。",
+    "suggest": "vitest.config.ts 补 define；剩余 1 条更新期望字段。"
+  },
+  "src/main/services/LanguageService.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "先因缺 __REGION__ define 失败；注入后仍失败：`Electron failed to install correctly`——本 runner 用 --ignore-scripts 安装，未下载 electron 二进制。",
+    "suggest": "vitest.config.ts 补 define；CI 需允许 electron postinstall 或 mock electron。"
+  },
+  "src/main/constants/region.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "缺 __REGION__ define；注入后 21/21 通过。",
+    "suggest": "同 ipc.test.ts。"
+  },
+  "src/main/utils/UserConfigGenerator.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "缺 __REGION__ define；注入后 16/16 通过。",
+    "suggest": "同 ipc.test.ts。"
+  },
+  "src/main/services/ExportLogService.test.ts": {
+    "kind": "ENV",
+    "verified": true,
+    "why": "缺 __REGION__ define；注入后 4/4 通过。",
+    "suggest": "同 ipc.test.ts。"
+  },
+  "src/main/services/ConfigService.test.ts": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "测试的 electron mock 没有 app.isReady；被测链路 connector/mcp/remote-fetch.ts:365 调用 `app.isReady()`。注入 __REGION__ 后仍 4 条失败，报错一致。",
+    "suggest": "mock 补 isReady/whenReady。"
+  },
+  "src/main/skill/skill-service.test.ts": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "23 条全部经 listSkills 取不到 skill（`skill not found: ppt-nano-master`、`Cannot use 'in' operator to search for 'baseDir' in undefined`），注入 __REGION__ 后不变。线索：测试 mock 了 ./skill-cache.js，被测 skill-service.ts 的 skill 来源疑已变；skill-service.ts 最近改动 2026-08-26/09-03。",
+    "suggest": "开发确认。"
+  },
+  "src/main/config-merge/engine.test.ts": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "`model-id-guard` 分支：期望 fallbacks 保留 `openai/gpt-4o`，实际为 `navos/openai.gpt-5.2`。可能是默认模型/兜底策略有意更新（2026-08-28 lizihao 改过 mergeTools），也可能是回归。",
+    "suggest": "开发/产品确认期望值。"
+  },
+  "src/main/config-merge/engine.requirements.test.ts": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "期望某字段为 undefined，实际是 `[{id:'main',default:true},…]`（agents 列表合并相关）。",
+    "suggest": "开发确认。"
+  },
+  "backend/tests/test_proxy_providers_catalog.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "测试仍按旧 provider 名取数：PROVIDERS['zai']/['minimax']、CLIENT_MODEL_MAPPINGS['minimax.m2.1']/['claude.sonnet-4.6']、'gcp-anthropic'。当前 PROVIDERS 为 glm-power-gateway / minimax-power-gateway / power-anthropic 等（providers_catalog.py 2026-07-09 fd08f3d5「海外模型全切新网关」、2026-07-20 5862ab29 后），测试文件之后只有 2026-09-28 的 +3 行 key 替换。",
+    "suggest": "按新网关 provider 结构重写这批目录断言。"
+  },
+  "backend/tests/test_providers_catalog.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "同上：期望 azure-openai / zai / tencent-tokenhub provider 存在，当前 OVERSEAS/DOMESTIC_PROVIDERS 中已无这些名字。",
+    "suggest": "同上。"
+  },
+  "backend/tests/test_proxy_client.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "部分用例引用 upstream_provider.tencent_token_hub_api，该文件在 2026-07-08 e1a517160 已删除（现仅剩 azure_gpt_image_api/huawei_maas_api/ksyun_maas_api）；其余为同批 provider 重构后的断言。测试最近改动 2026-10-13（钛极模型），仅局部更新。",
+    "suggest": "清理指向已删除模块的用例。"
+  },
+  "backend/tests/modules/proxy/usage_metering/test_points_rate_card.py": {
+    "kind": "PRICE",
+    "verified": false,
+    "why": "domestic deepseek-v4-pro 期望 12.0，实际 5。与 2026-08 阶段 1 报告里的 3 条价格失败同类，价格以数据库为准（用户已确认），当时就未能核验数据库。",
+    "suggest": "产品确认现行价格；确认后由开发改测试或配置。"
+  },
+  "backend/tests/test_proxy_points_converter.py": {
+    "kind": "PRICE",
+    "verified": false,
+    "why": "usd gpt-5.2 input 期望 7.2917，实际 0.42（相差一个量级），同上。",
+    "suggest": "同上。"
+  },
+  "backend/tests/modules/mcp_gateway/test_servers.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "断言注册 server 数 == 18，实际 31。servers.py 2026-10-15（31bca66b 新增 douyin/YouTube/twitter 白名单），测试 2026-09-06。",
+    "suggest": "更新数量或改成包含性断言。"
+  },
+  "backend/tests/modules/mcp_gateway/test_api.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "测试调用 lookup(local_direct=…)，当前签名已无该参数（api.py 2026-09-17 重写 Apollo 规则读取，测试 2026-09-02）。",
+    "suggest": "按新签名改测试。"
+  },
+  "backend/tests/test_config_navos_mcp.py": {
+    "kind": "ROT",
+    "verified": false,
+    "why": "期望 Apollo namespace 默认 'application'，实际 'mcp-price-info.json'（config.py 2026-10-09，测试 2026-09-21）。可能是有意改动，需确认。",
+    "suggest": "开发确认。"
+  },
+  "backend/tests/modules/vip_service/test_client.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "test_create_login_ticket_success 期望路径 `/api/v1/loginticket/create`，实际 `/api/internal/v1/loginticket/create`（client.py 2026-10-08；测试 2026-09-15）；test_compensate_credits_success 期望 amount 为整型 1，实际序列化为字符串 '1'。",
+    "suggest": "确认服务端契约后更新测试。"
+  },
+  "backend/tests/test_points_expired_builder.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "文案断言：实际返回「抱歉，您的积分已用完……navosagent.ai」，测试期望「积分不足，任务已暂停…」。error_messages 2026-10-15 因域名改动更新。产品此前已决定忽略 5 条文案断言（见 README 的 deselect），这里是未被排除的同类断言。",
+    "suggest": "与产品确认是否将这几条一并加入排除，或更新测试。"
+  },
+  "backend/tests/test_points_expired_middleware_integration.py": {
+    "kind": "ROT",
+    "verified": true,
+    "why": "同 test_points_expired_builder.py（文案断言）。",
+    "suggest": "同上。"
+  },
+  "backend/tests/test_add_points_script.py": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "测试断言请求头里的内部接口凭证等于某常量，实际值不同。线索：2026-09-28 434362cb「更新内部接口凭证」只改了测试，未见脚本同步。凭证值不写入本文档。",
+    "suggest": "开发确认是凭证轮换后的测试遗漏，还是脚本取值来源变了。"
+  },
+  "backend/tests/test_create_redeem_codes_script.py": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "同 test_add_points_script.py，疑似同一次凭证更新的遗漏。",
+    "suggest": "同上。"
+  },
+  "backend/tests/test_proxy_palebluedot_provider.py": {
+    "kind": "UNKNOWN",
+    "verified": false,
+    "why": "路由模式期望 openai_direct，实际 bypass；`model is not supported by palebluedot`。",
+    "suggest": "开发确认。"
+  }
+}

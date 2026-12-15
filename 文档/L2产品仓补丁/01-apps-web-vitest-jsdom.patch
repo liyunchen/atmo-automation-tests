@@ -1,0 +1,14 @@
+diff --git a/apps/web/vitest.config.ts b/apps/web/vitest.config.ts
+index 307b2b272c7..da74b517097 100644
+--- a/apps/web/vitest.config.ts
++++ b/apps/web/vitest.config.ts
+@@ -9,7 +9,8 @@ export default defineConfig({
+   root: __dirname,
+   test: {
+     globals: true,
+-    environment: 'node',
++    // client/electronApi.ts 在模块加载时就访问 window，凡是间接 import 它的测试在 node 环境下都会 ReferenceError: window is not defined。
++    environment: 'jsdom',
+     include: ['src/**/*.test.ts'],
+   },
+   resolve: {

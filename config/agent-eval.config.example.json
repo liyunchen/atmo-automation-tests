@@ -1,0 +1,22 @@
+{
+  "gateway": {
+    "url": "http://127.0.0.1:18789",
+    "allowHosts": ["127.0.0.1"],
+    "token": "",
+    "agentId": "main",
+    "model": "openclaw"
+  },
+  "evaluation": {
+    "promptFile": "./agent-eval-prompts.json",
+    "repeats": 1,
+    "timeoutMs": 300000
+  },
+  "judge": {
+    "enabled": false,
+    "url": "",
+    "allowHosts": [],
+    "token": "",
+    "model": "",
+    "minScore": 7
+  }
+}

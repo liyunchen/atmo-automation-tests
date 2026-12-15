@@ -1,0 +1,270 @@
+{
+ "revision": "image-0e311dd7eb03552f",
+ "defaultModelId": "seedream5-lite",
+ "models": [
+  {
+   "id": "seedream5-lite",
+   "name": "Seedream 5 Lite",
+   "descriptionKey": "hub.mediaCatalog.models.seedream5Lite.description",
+   "defaultNodeId": "doubao",
+   "iconFamily": "seedance",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "doubao",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1920x1920",
+        "2560x1440",
+        "2560x1920",
+        "1920x2560",
+        "1440x2560"
+       ],
+       "default": "1920x1920",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "n": {
+       "type": "integer",
+       "allowed": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "default": 1,
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.count"
+      }
+     },
+     "references": {}
+    }
+   ]
+  },
+  {
+   "id": "seedream5.5",
+   "name": "Seedream 5.5",
+   "defaultNodeId": "doubao",
+   "iconFamily": "seedance",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "doubao",
+     "enabled": true,
+     "revision": "seedream-5.5-v1",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1K",
+        "1.5K",
+        "2K"
+       ],
+       "default": "2K",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      },
+      "background": {
+       "type": "string",
+       "allowed": [
+        "auto",
+        "opaque",
+        "transparent"
+       ],
+       "default": "auto",
+       "allowedBy": {
+        "output_format": {
+         "jpeg": [
+          "auto",
+          "opaque"
+         ]
+        }
+       },
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.background"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 10,
+       "roles": [
+        "reference_image"
+       ],
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "maxBytes": 6291456,
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "nano-banana-2",
+   "name": "Nano Banana 2",
+   "descriptionKey": "hub.mediaCatalog.models.nanoBanana2.descriptionCn",
+   "iconUrl": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE4LjMzNzUgMzAuNzg3NUgyOS45MjVDMzAuMTI1IDMwLjc4NzUgMzAuMjc1IDMwLjY4NzUgMzAuMzc1IDMwLjQ4NzVDMzAuNSAzMC4yNjI1IDMwLjQ4NzUgMzAuMDYyNSAzMC4zMzc1IDI5Ljg4NzVMMjcuMjYyNSAyNS43MjVDMjcuMTM3NSAyNS41NzUgMjYuOTg3NSAyNS41IDI2LjgxMjUgMjUuNUMyNi42Mzc1IDI1LjUgMjYuNDg3NSAyNS41NzUgMjYuMzYyNSAyNS43MjVMMjIuOCAzMC4yMjVMMjAuNTg3NSAyNy41MjVDMjAuNDYyNSAyNy40IDIwLjMxMjUgMjcuMzM3NSAyMC4xMzc1IDI3LjMzNzVDMTkuOTYyNSAyNy4zMzc1IDE5LjgyNSAyNy40MTI1IDE5LjcyNSAyNy41NjI1TDE3LjkyNSAyOS44ODc1QzE3Ljc3NSAzMC4wNjI1IDE3Ljc1IDMwLjI2MjUgMTcuODUgMzAuNDg3NUMxNy45NzUgMzAuNjg3NSAxOC4xMzc1IDMwLjc4NzUgMTguMzM3NSAzMC43ODc1Wk0zMy42IDIwLjQ3NUMzMy41NzUgMjAuNDc1IDMzLjQ3NSAyMC40IDMzLjMgMjAuMjVDMzIuOTUgMTguOSAzMi4yNzUgMTcuNzI1IDMxLjI3NSAxNi43MjVDMzAuMjc1IDE1LjcyNSAyOS4wODc1IDE1LjA1IDI3LjcxMjUgMTQuN0MyNy42ODc1IDE0LjY3NSAyNy42MjUgMTQuNTc1IDI3LjUyNSAxNC40QzI3LjUyNSAxNC4zNzUgMjcuNiAxNC4yODc1IDI3Ljc1IDE0LjEzNzVDMjkuMSAxMy43NjI1IDMwLjI3NSAxMy4wODc1IDMxLjI3NSAxMi4xMTI1QzMyLjI3NSAxMS4xMTI1IDMyLjk1IDkuOTI1IDMzLjMgOC41NUMzMy4zMjUgOC41IDMzLjQyNSA4LjQyNSAzMy42IDguMzI1QzMzLjYyNSA4LjMyNSAzMy43MTI1IDguNCAzMy44NjI1IDguNTVDMzQuMjM3NSA5LjkyNSAzNC45MTI1IDExLjExMjUgMzUuODg3NSAxMi4xMTI1QzM2Ljg4NzUgMTMuMDg3NSAzOC4wNzUgMTMuNzYyNSAzOS40NSAxNC4xMzc1QzM5LjUgMTQuMTM3NSAzOS41NzUgMTQuMjI1IDM5LjY3NSAxNC40QzM5LjY3NSAxNC40MjUgMzkuNiAxNC41MjUgMzkuNDUgMTQuN0MzOC4wNzUgMTUuMDUgMzYuODg3NSAxNS43MjUgMzUuODg3NSAxNi43MjVDMzQuOTEyNSAxNy43MjUgMzQuMjM3NSAxOC45MTI1IDMzLjg2MjUgMjAuMjg3NUMzMy44NjI1IDIwLjMxMjUgMzMuNzc1IDIwLjM3NSAzMy42IDIwLjQ3NVpNMTQuMjUgMzZDMTMuNjUgMzYgMTMuMTI1IDM1Ljc3NSAxMi42NzUgMzUuMzI1QzEyLjIyNSAzNC44NzUgMTIgMzQuMzUgMTIgMzMuNzVWMTQuMjVDMTIgMTMuNjUgMTIuMjI1IDEzLjEyNSAxMi42NzUgMTIuNjc1QzEzLjEyNSAxMi4yMjUgMTMuNjUgMTIgMTQuMjUgMTJIMjMuNTg3NUMyMy44MTI1IDEyIDI0IDEyLjEgMjQuMTUgMTIuM0MyNC4zIDEyLjQ3NSAyNC4zNSAxMi42NjI1IDI0LjMgMTIuODYyNUMyNC4wMjUgMTQuMzYyNSAyNC4xMTI1IDE1LjgzNzUgMjQuNTYyNSAxNy4yODc1QzI1LjAzNzUgMTguNzM3NSAyNS44MTI1IDIwLjAxMjUgMjYuODg3NSAyMS4xMTI1QzI3Ljk4NzUgMjIuMTg3NSAyOS4yNjI1IDIyLjk2MjUgMzAuNzEyNSAyMy40Mzc1QzMyLjE2MjUgMjMuODg3NSAzMy42Mzc1IDIzLjk3NSAzNS4xMzc1IDIzLjdDMzUuMzYyNSAyMy42NzUgMzUuNTYyNSAyMy43Mzc1IDM1LjczNzUgMjMuODg3NUMzNS45MTI1IDI0LjAxMjUgMzYgMjQuMTg3NSAzNiAyNC40MTI1VjMzLjc1QzM2IDM0LjM1IDM1Ljc3NSAzNC44NzUgMzUuMzI1IDM1LjMyNUMzNC44NzUgMzUuNzc1IDM0LjM1IDM2IDMzLjc1IDM2SDE0LjI1WiIgZmlsbD0idXJsKCNwYWludDBfbGluZWFyXzMwMDkyXzUwNSkiLz4KPGRlZnM+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQwX2xpbmVhcl8zMDA5Ml81MDUiIHgxPSI2IiB5MT0iNDIiIHgyPSI0MiIgeTI9IjYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzMxODZGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuNDk3NTQiIHN0b3AtY29sb3I9IiMzNDZCRjEiLz4KPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEZBMEZGIi8+CjwvbGluZWFyR3JhZGllbnQ+CjwvZGVmcz4KPC9zdmc+Cg==",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "local-image-v5",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "512",
+        "1K",
+        "2K",
+        "4K"
+       ],
+       "default": "1K",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      },
+      "output_format": {
+       "type": "string",
+       "allowed": [
+        "png",
+        "jpeg"
+       ],
+       "default": "png",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.format"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 4,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "nano-banana-pro",
+   "name": "Nano Banana Pro",
+   "descriptionKey": "hub.mediaCatalog.models.nanoBananaPro.descriptionCn",
+   "iconUrl": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE4LjMzNzUgMzAuNzg3NUgyOS45MjVDMzAuMTI1IDMwLjc4NzUgMzAuMjc1IDMwLjY4NzUgMzAuMzc1IDMwLjQ4NzVDMzAuNSAzMC4yNjI1IDMwLjQ4NzUgMzAuMDYyNSAzMC4zMzc1IDI5Ljg4NzVMMjcuMjYyNSAyNS43MjVDMjcuMTM3NSAyNS41NzUgMjYuOTg3NSAyNS41IDI2LjgxMjUgMjUuNUMyNi42Mzc1IDI1LjUgMjYuNDg3NSAyNS41NzUgMjYuMzYyNSAyNS43MjVMMjIuOCAzMC4yMjVMMjAuNTg3NSAyNy41MjVDMjAuNDYyNSAyNy40IDIwLjMxMjUgMjcuMzM3NSAyMC4xMzc1IDI3LjMzNzVDMTkuOTYyNSAyNy4zMzc1IDE5LjgyNSAyNy40MTI1IDE5LjcyNSAyNy41NjI1TDE3LjkyNSAyOS44ODc1QzE3Ljc3NSAzMC4wNjI1IDE3Ljc1IDMwLjI2MjUgMTcuODUgMzAuNDg3NUMxNy45NzUgMzAuNjg3NSAxOC4xMzc1IDMwLjc4NzUgMTguMzM3NSAzMC43ODc1Wk0zMy42IDIwLjQ3NUMzMy41NzUgMjAuNDc1IDMzLjQ3NSAyMC40IDMzLjMgMjAuMjVDMzIuOTUgMTguOSAzMi4yNzUgMTcuNzI1IDMxLjI3NSAxNi43MjVDMzAuMjc1IDE1LjcyNSAyOS4wODc1IDE1LjA1IDI3LjcxMjUgMTQuN0MyNy42ODc1IDE0LjY3NSAyNy42MjUgMTQuNTc1IDI3LjUyNSAxNC40QzI3LjUyNSAxNC4zNzUgMjcuNiAxNC4yODc1IDI3Ljc1IDE0LjEzNzVDMjkuMSAxMy43NjI1IDMwLjI3NSAxMy4wODc1IDMxLjI3NSAxMi4xMTI1QzMyLjI3NSAxMS4xMTI1IDMyLjk1IDkuOTI1IDMzLjMgOC41NUMzMy4zMjUgOC41IDMzLjQyNSA4LjQyNSAzMy42IDguMzI1QzMzLjYyNSA4LjMyNSAzMy43MTI1IDguNCAzMy44NjI1IDguNTVDMzQuMjM3NSA5LjkyNSAzNC45MTI1IDExLjExMjUgMzUuODg3NSAxMi4xMTI1QzM2Ljg4NzUgMTMuMDg3NSAzOC4wNzUgMTMuNzYyNSAzOS40NSAxNC4xMzc1QzM5LjUgMTQuMTM3NSAzOS41NzUgMTQuMjI1IDM5LjY3NSAxNC40QzM5LjY3NSAxNC40MjUgMzkuNiAxNC41MjUgMzkuNDUgMTQuN0MzOC4wNzUgMTUuMDUgMzYuODg3NSAxNS43MjUgMzUuODg3NSAxNi43MjVDMzQuOTEyNSAxNy43MjUgMzQuMjM3NSAxOC45MTI1IDMzLjg2MjUgMjAuMjg3NUMzMy44NjI1IDIwLjMxMjUgMzMuNzc1IDIwLjM3NSAzMy42IDIwLjQ3NVpNMTQuMjUgMzZDMTMuNjUgMzYgMTMuMTI1IDM1Ljc3NSAxMi42NzUgMzUuMzI1QzEyLjIyNSAzNC44NzUgMTIgMzQuMzUgMTIgMzMuNzVWMTQuMjVDMTIgMTMuNjUgMTIuMjI1IDEzLjEyNSAxMi42NzUgMTIuNjc1QzEzLjEyNSAxMi4yMjUgMTMuNjUgMTIgMTQuMjUgMTJIMjMuNTg3NUMyMy44MTI1IDEyIDI0IDEyLjEgMjQuMTUgMTIuM0MyNC4zIDEyLjQ3NSAyNC4zNSAxMi42NjI1IDI0LjMgMTIuODYyNUMyNC4wMjUgMTQuMzYyNSAyNC4xMTI1IDE1LjgzNzUgMjQuNTYyNSAxNy4yODc1QzI1LjAzNzUgMTguNzM3NSAyNS44MTI1IDIwLjAxMjUgMjYuODg3NSAyMS4xMTI1QzI3Ljk4NzUgMjIuMTg3NSAyOS4yNjI1IDIyLjk2MjUgMzAuNzEyNSAyMy40Mzc1QzMyLjE2MjUgMjMuODg3NSAzMy42Mzc1IDIzLjk3NSAzNS4xMzc1IDIzLjdDMzUuMzYyNSAyMy42NzUgMzUuNTYyNSAyMy43Mzc1IDM1LjczNzUgMjMuODg3NUMzNS45MTI1IDI0LjAxMjUgMzYgMjQuMTg3NSAzNiAyNC40MTI1VjMzLjc1QzM2IDM0LjM1IDM1Ljc3NSAzNC44NzUgMzUuMzI1IDM1LjMyNUMzNC44NzUgMzUuNzc1IDM0LjM1IDM2IDMzLjc1IDM2SDE0LjI1WiIgZmlsbD0idXJsKCNwYWludDBfbGluZWFyXzMwMDkyXzUwNSkiLz4KPGRlZnM+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQwX2xpbmVhcl8zMDA5Ml81MDUiIHgxPSI2IiB5MT0iNDIiIHgyPSI0MiIgeTI9IjYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzMxODZGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuNDk3NTQiIHN0b3AtY29sb3I9IiMzNDZCRjEiLz4KPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEZBMEZGIi8+CjwvbGluZWFyR3JhZGllbnQ+CjwvZGVmcz4KPC9zdmc+Cg==",
+   "defaultNodeId": "openai",
+   "iconFamily": "openai",
+   "kind": "image",
+   "enabled": true,
+   "nodes": [
+    {
+     "id": "openai",
+     "enabled": true,
+     "revision": "nano-banana-pro-v2",
+     "modes": [
+      "generate",
+      "edit"
+     ],
+     "parameters": {
+      "size": {
+       "type": "string",
+       "allowed": [
+        "1K",
+        "2K",
+        "4K"
+       ],
+       "default": "1K",
+       "request": {
+        "path": []
+       },
+       "labelKey": "hub.genParams.size"
+      }
+     },
+     "references": {
+      "image": {
+       "enabled": true,
+       "maxCount": 14,
+       "maxBytes": 6291456,
+       "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+       ],
+       "roles": [
+        "reference_image"
+       ],
+       "maxTotalBytes": 19464192
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "__capturedAt": "2026-12-10T08:19:23.560Z"
+}

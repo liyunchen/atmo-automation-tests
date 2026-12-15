@@ -1,0 +1,21 @@
+diff --git a/apps/navos/vitest.config.ts b/apps/navos/vitest.config.ts
+index 54924c11616..c2a1081c653 100644
+--- a/apps/navos/vitest.config.ts
++++ b/apps/navos/vitest.config.ts
+@@ -1,7 +1,16 @@
+ import { defineConfig } from 'vitest/config'
+ import path from 'path'
++import { readFileSync } from 'fs'
++
++// 构建期由 electron.vite.config.ts 的 define 注入；单测环境没有这一步，任何间接 import constants/region.ts 的测试都会在加载期
++// ReferenceError: __REGION__ is not defined。这里按 global 区域读取同一份 region.config 注入。
++const region = JSON.parse(readFileSync(path.resolve(__dirname, './region.config/global.json'), 'utf8'))
+ 
+ export default defineConfig({
++  define: {
++    __REGION__: JSON.stringify(region),
++    __YUN_DEFAULTS__: JSON.stringify({})
++  },
+   test: {
+     globals: true,
+     environment: 'node',

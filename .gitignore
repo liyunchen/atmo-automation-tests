@@ -1,0 +1,22 @@
+node_modules/
+.env
+.env.*
+!.env.example
+coverage/
+test-results/
+playwright-report/
+*.storage-state.json
+*.trace.zip
+*.webm
+screenshots/
+videos/
+*.log
+# 本机 Agent eval 配置可能包含 Gateway/Judge token，只提交 example
+config/agent-eval.config.json
+.dev-tests/
+.sync-openclaw/
+.mac-build/
+/.sync-openclaw-*/
+/结果/
+/桌面测试设置.json
+**/.DS_Store
