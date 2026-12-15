@@ -238,18 +238,17 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
   // ── 首页输入区（不发送） ──────────────────────────────────────
   it(caseTitle("W-022", "P1", "模型列表：一级模型与各厂商子菜单都展示积分倍率，可切换并回显到输入框"), async () => {
     await go(page, "/assistant/home");
-    await openModelList(page);
-    const top = await page.locator(".model-dropdown-content .model-item-content").allInnerTexts();
+    const list = await openModelList(page);
+    const top = await list.locator(".model-item-content:visible").allInnerTexts();
     expect(top.filter((t) => /\dX/.test(t)).length, "一级模型应展示倍率").toBeGreaterThan(0);
-    const vendors = await page.locator(".model-dropdown-content .model-vendor-name").allInnerTexts();
+    const vendors = await list.locator(".model-vendor-name:visible").allInnerTexts();
     expect(vendors.length, "应有厂商分组").toBeGreaterThan(0);
     for (const vendor of vendors) {
-      await page.locator(".model-dropdown-content .model-vendor-name", { hasText: vendor }).first().hover();
-      await page.waitForTimeout(600);
-      const sub = (await visibleTexts(page, ".model-dropdown-content")).join(" ");
-      expect(sub, `厂商「${vendor}」子菜单应展示模型倍率`).toMatch(/\d+(\.\d+)?X/);
+      const sub = await findModelMenu(page, vendor.trim());
+      expect(await sub.innerText(), `厂商「${vendor}」子菜单应展示模型倍率`).toMatch(/\d+(\.\d+)?X/);
+      await page.keyboard.press("Escape");
+      await sub.waitFor({ state: "hidden", timeout: 3000 });
     }
-    await page.keyboard.press("Escape");
     await selectModel(page, MODELS.titan);
     expect(await modelChipText(page)).toContain(MODELS.titan.name);
   }, CASE_TIMEOUT_MS);
@@ -1022,13 +1021,17 @@ async function settledCredits(page: Page): Promise<number> {
 }
 
 async function modelChipText(page: Page): Promise<string> {
-  return (await page.locator(".model-chip").first().innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+  return (await page.locator(".model-chip:visible").first().innerText({ timeout: 1000 }).catch(() => "")).replace(/\s+/g, " ").trim();
 }
 
-async function openModelList(page: Page): Promise<void> {
-  const chip = page.locator(".model-chip").first();
-  const thinking = page.locator(".model-thinking-content").first();
-  const list = page.locator(".model-dropdown-content .model-list-scroll-area").first();
+const MODEL_LIST = ".model-dropdown-content:visible .model-list-scroll-area:visible";
+const MODEL_THINKING = ".model-thinking-content:visible";
+const MODEL_SUBMENU = ".model-submenu-content:visible";
+
+async function openModelList(page: Page): Promise<Locator> {
+  const chip = page.locator(".model-chip:visible").first();
+  const thinking = page.locator(MODEL_THINKING).first();
+  const list = page.locator(MODEL_LIST).first();
   const loading = page.getByText(/引擎加载中|engine loading/i);
 
   const isEngineLoading = async (): Promise<boolean> => {
@@ -1050,8 +1053,9 @@ async function openModelList(page: Page): Promise<void> {
   await waitForEngineReady();
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (await list.isVisible().catch(() => false)) return;
-    await chip.click();
+    if (await list.isVisible()) return list;
+    // 从厂商菜单退回思考强度面板时，直接从面板进入，避免点入口把它关掉。
+    if (!(await thinking.isVisible())) await chip.click({ timeout: 5000 });
     await waitFor(async () =>
       (await list.isVisible().catch(() => false)) ||
       (await thinking.isVisible().catch(() => false)) ||
@@ -1067,11 +1071,12 @@ async function openModelList(page: Page): Promise<void> {
       continue; // 加载期间的点击可能被忽略；加载完成后重新打开入口
     }
 
-    if (await thinking.isVisible().catch(() => false)) {
+    if (await list.isVisible()) return list;
+    if (await thinking.isVisible()) {
       // 思考强度面板第二行是当前模型名（带 >），点它进入模型列表
-      const name = ((await thinking.innerText()).split("\n").map((s) => s.trim()).filter(Boolean)[1] ?? "").replace(/[>›]$/, "").trim();
+      const name = ((await thinking.innerText({ timeout: 2000 })).split("\n").map((s) => s.trim()).filter(Boolean)[1] ?? "").replace(/[>›]$/, "").trim();
       if (!name) throw new Error("思考强度面板未显示当前模型，无法进入模型列表");
-      await thinking.getByText(name, { exact: false }).first().click();
+      await thinking.getByText(name, { exact: false }).first().click({ timeout: 3000 });
     }
 
     await waitFor(async () =>
@@ -1081,38 +1086,78 @@ async function openModelList(page: Page): Promise<void> {
       intervalMs: 100,
       message: "模型菜单已打开，但模型列表未出现",
     });
-    if (await list.isVisible().catch(() => false)) return;
+    if (await list.isVisible()) return list;
     await waitForEngineReady();
   }
 
   throw new Error("模型引擎已就绪，但重试打开后模型列表仍未显示");
 }
 
-async function selectModel(page: Page, model: { name: string; vendor: string | null }): Promise<void> {
-  await openModelList(page);
-  let item: Locator;
-  if (model.vendor) {
-    // 厂商分组的子菜单要靠鼠标悬停打开；列表需要滚动时只滚列表容器（滚动页面会让下拉关闭）
-    const vendor = page.locator(".model-dropdown-content .model-vendor-name", { hasText: new RegExp(`^${escapeRe(model.vendor)}$`) }).first();
-    await vendor.evaluate((el) => {
-      const area = el.closest(".model-list-scroll-area") as HTMLElement | null;
-      const row = (el.closest(".model-vendor-trigger") as HTMLElement | null) ?? (el as HTMLElement);
-      if (area) area.scrollTop = row.offsetTop - area.clientHeight / 2;
-    });
-    await page.waitForTimeout(300);
-    const box = await vendor.boundingBox();
-    if (!box) throw new Error(`厂商「${model.vendor}」不可见`);
-    await page.mouse.move(box.x + 5, box.y + box.height / 2);
-    await page.mouse.move(box.x + 20, box.y + box.height / 2);
-    item = page.locator(".model-submenu-content .model-item-name:visible").getByText(model.name, { exact: true }).first();
-  } else {
-    item = page.locator(".model-dropdown-content .model-item-name:visible").getByText(model.name, { exact: true }).first();
+function exactMenuText(name: string): RegExp {
+  return new RegExp(`^\\s*${name.trim().split(/\s+/).map(escapeRe).join("\\s+")}\\s*$`);
+}
+
+async function modelMenuState(page: Page): Promise<string> {
+  const panels = await page.locator(`${MODEL_THINKING}, ${MODEL_LIST}, ${MODEL_SUBMENU}`).evaluateAll((els) =>
+    els.map((el) => el.matches(".model-thinking-content") ? "思考强度" : el.matches(".model-submenu-content") ? "子菜单" : "一级列表"));
+  const names = await page.locator(`${MODEL_LIST} .model-vendor-name:visible, ${MODEL_LIST} .model-item-name:visible, ${MODEL_SUBMENU} .model-item-name:visible`).allInnerTexts();
+  return `面板=${panels.join("、") || "已关闭"}，可见厂商和模型=${names.slice(0, 30).map((s) => s.trim().slice(0, 60)).join("、") || "无"}`;
+}
+
+async function expandVendor(list: Locator, vendor: string, menu: Locator, retry: boolean): Promise<void> {
+  const vendorName = list.page().locator(".model-vendor-name:visible", { hasText: exactMenuText(vendor) });
+  const label = list.locator(vendorName).first();
+  // offsetTop 可能相对另一层定位容器。按实际视口差值只滚动模型列表。
+  await label.evaluate((el) => {
+    const area = el.closest(".model-list-scroll-area")!;
+    const row = (el.closest(".model-vendor-trigger") ?? el).getBoundingClientRect();
+    area.scrollTop += row.top + row.height / 2 - area.getBoundingClientRect().top - area.clientHeight / 2;
+  }, undefined, { timeout: 3000 });
+  const row = list.locator(".model-vendor-trigger:visible").filter({ has: vendorName }).first();
+  const trigger = await row.isVisible() ? row : label;
+  if (retry && !(await menu.isVisible())) {
+    // 移动鼠标会收起列表的客户端，直接激活厂商行。仅支持悬停的版本继续正常 hover。
+    await trigger.evaluate((el) => (el as HTMLElement).click(), undefined, { timeout: 2000 });
+    if (await menu.waitFor({ state: "visible", timeout: 600 }).then(() => true, () => false)) return;
   }
-  await item.waitFor({ state: "visible", timeout: 10_000 });
+  // hover 检查布局稳定和鼠标命中，避免窗口缩放、弹层动画或遮挡导致悬停落空。
+  await trigger.hover({ timeout: 2500 });
+}
+
+// 仅重试打开和定位。模型点击、发送和扣费都在重试范围之外。
+async function findModelMenu(page: Page, vendor: string | null, name?: string): Promise<Locator> {
+  for (const attempt of [1, 2]) {
+    const list = await openModelList(page);
+    const menu = vendor ? page.locator(MODEL_SUBMENU).first() : list;
+    const items = menu.locator(".model-item-name:visible", { hasText: name ? exactMenuText(name) : undefined });
+    let phase = vendor ? "展开厂商子菜单" : "查找一级模型";
+    try {
+      if (vendor) await expandVendor(list, vendor, menu, attempt === 2);
+      await waitFor(async () => {
+        if (await items.first().isVisible()) return true;
+        if (!(await list.isVisible())) throw new Error("模型列表已收起");
+        if (vendor && await menu.isVisible()) phase = "查找子菜单模型";
+        return false;
+      }, { timeoutMs: 5000, intervalMs: 100, message: "未等到目标菜单项" });
+      return name ? items.first() : menu;
+    } catch (error) {
+      if (page.isClosed()) throw error;
+      const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+      const detail = `${phase}失败（${vendor ?? "一级"} / ${name ?? "倍率"}，第 ${attempt} 次）：${reason}。${await modelMenuState(page)}`;
+      step(detail);
+      if (attempt === 2) throw new Error(detail);
+      console.warn(`[模块22] ${detail}，重新定位菜单`);
+    }
+  }
+  throw new Error("模型菜单定位失败");
+}
+
+export async function selectModel(page: Page, model: { name: string; vendor: string | null }): Promise<void> {
+  const item = await findModelMenu(page, model.vendor, model.name);
   // 鼠标从厂商移到子菜单会经过其它分组导致子菜单切换，直接触发菜单项点击
-  await item.evaluate((el) => ((el.closest(".model-menu-item") ?? el.closest(".model-item-content") ?? el) as HTMLElement).click());
+  await item.evaluate((el) => ((el.closest(".model-menu-item") ?? el.closest(".model-item-content") ?? el) as HTMLElement).click(), undefined, { timeout: 2000 });
   await page.keyboard.press("Escape").catch(() => undefined);
-  const exact = new RegExp(`${escapeRe(model.name)}(?![\\w.])`);
+  const exact = new RegExp(`^${escapeRe(model.name)}(?:\\s*(?:高|中|低|关闭|High|Medium|Low|Off))?$`);
   await waitFor(async () => exact.test(await modelChipText(page)), { timeoutMs: 10_000, intervalMs: 300, message: `模型未切换为 ${model.name}（当前 ${await modelChipText(page)}）` });
 }
 
