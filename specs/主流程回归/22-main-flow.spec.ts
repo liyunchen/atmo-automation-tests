@@ -48,7 +48,7 @@ const GEN = DESKTOP
       image: "Seedream 5 Lite",
       capImage: 350,
       video: "Seedance 2.0",
-      videoParams: [["720P", "480P"]] as Array<[string, string]>,
+      videoParams: [["分辨率", "480p"], ["时长", "5秒"]] as Array<[string, string]>,
       videoLabel: "Seedance 2.0 480P 5s",
     };
 const CASE_TIMEOUT_MS = 180_000;
@@ -1298,21 +1298,52 @@ async function uploadRef(page: Page, file: string): Promise<string> {
   return accept;
 }
 
-/** 桌面端：按标签设置生成参数（如 分辨率=480p）；Web：参数按钮没有标签，按当前值找按钮 */
-async function setVideoParams(page: Page): Promise<void> {
-  for (const [key, option] of GEN.videoParams) {
-    if (DESKTOP) await setLabeledParam(page, key, option);
-    else await setGenParam(page, key, option);
-  }
+/** 新版有标签，旧版只显示值。按完整参数匹配，不能用输入区其他位置的文字证明选中。 */
+function videoValue(option: string) {
+  return escapeRe(option).replace(/p$/i, "\\s*p").replace(/秒$/, "\\s*(?:秒|s)");
 }
 
-async function setLabeledParam(page: Page, label: string, option: string): Promise<void> {
-  const area = page.locator(".home-input-area").first();
-  const trigger = area.locator(".gps-trigger").filter({ has: page.locator(".gps-trigger__label", { hasText: new RegExp(`^${escapeRe(label)}$`) }) }).last();
-  if ((await trigger.innerText()).split("\n").map((t) => t.trim()).includes(option)) return;
-  await trigger.click();
-  await page.locator(".gps-popover:visible .gps-item__label").getByText(option, { exact: true }).first().click();
-  await waitFor(async () => (await trigger.innerText()).includes(option), { timeoutMs: 10_000, intervalMs: 300, message: `「${label}」未切换为 ${option}` });
+function videoTrigger(page: Page, label: string, option?: string): Locator {
+  const value = option ? videoValue(option)
+    : label === "分辨率" ? "\\d+\\s*p" : label === "时长" ? "\\d+\\s*(?:秒|s)" : "开启|关闭";
+  const prefix = `(?:${escapeRe(label)}\\s*[:：]?\\s*)${label === "音频" ? "" : "?"}`;
+  const pattern = new RegExp(`^\\s*${prefix}(?:${value})\\s*$`, "i");
+  return page.locator(".home-input-area:visible .gps-trigger:visible").filter({ hasText: pattern });
+}
+
+export async function verifyVideoParam(page: Page, label: string, option: string, timeoutMs: number) {
+  await waitFor(async () => (await videoTrigger(page, label).count()) === 1 &&
+    (await videoTrigger(page, label, option).count()) === 1, {
+    intervalMs: 150, timeoutMs, message: `「${label}」未唯一确认选中 ${option}，停止发送`,
+  });
+}
+
+export async function setVideoParams(page: Page, params = GEN.videoParams, timeoutMs = 10_000): Promise<void> {
+  for (const [label, option] of params) {
+    const trigger = videoTrigger(page, label);
+    await waitFor(async () => (await trigger.count()) === 1, {
+      intervalMs: 150, timeoutMs, message: `未找到唯一可见的「${label}」参数，停止发送`,
+    });
+    if (await videoTrigger(page, label, option).count() === 1) continue;
+    await trigger.click({ timeout: timeoutMs });
+    // Element Plus 可把弹层挂到 body。优先使用触发器关联的弹层，否则限定到同名参数面板或唯一的旧版菜单。
+    const id = await trigger.getAttribute("aria-controls") || await trigger.getAttribute("aria-describedby");
+    const popovers = page.locator(".gps-popover:visible, .el-popover:visible");
+    const panels = page.locator(".gps-popover:visible");
+    const named = panels.filter({ hasText: new RegExp(`^\\s*${escapeRe(label)}`) });
+    const scope = id && /^[\w-]+$/.test(id) ? page.locator(`[id="${id}"]:visible`) : null;
+    const exact = new RegExp(`^\\s*${videoValue(option)}\\s*$`, "i");
+    let target: Locator | undefined;
+    await waitFor(async () => {
+      const menu = scope ?? (await panels.count() ? named : popovers);
+      if (await menu.count() !== 1) return false;
+      const labels = menu.locator(".gps-item__label:visible");
+      target = await labels.count() ? labels.filter({ hasText: exact }) : menu.getByText(exact).and(page.locator(":visible"));
+      return await target.count() === 1;
+    }, { intervalMs: 150, timeoutMs, message: `「${label}」菜单中未找到唯一的 ${option}，停止发送` });
+    await target!.click({ timeout: timeoutMs });
+    await verifyVideoParam(page, label, option, timeoutMs);
+  }
 }
 
 /** 桌面端输入区显示的「预计 N 积分」，用作这次生成的扣费上限；Web 没有时返回 null */
@@ -1341,13 +1372,6 @@ async function stubNativeOpenDialog(page: Page, files: string[]): Promise<void> 
     const original = api.dialog.showOpenDialog;
     api.dialog.showOpenDialog = async () => { api.dialog!.showOpenDialog = original; return { canceled: false, filePaths: paths }; };
   }, files);
-}
-
-async function setGenParam(page: Page, currentValue: string, option: string): Promise<void> {
-  const area = page.locator(".home-input-area").first();
-  await area.locator(".gps-trigger", { hasText: new RegExp(`^${currentValue}$`) }).first().click();
-  await page.locator(".el-popover:visible").getByText(option, { exact: true }).first().click();
-  await waitFor(async () => (await area.innerText()).includes(option), { timeoutMs: 10_000, intervalMs: 300, message: `参数未切换为 ${option}` });
 }
 
 interface ChatResult { url: string; reply: string; cost: number; balanceDrop: number; mediaCount: number }
@@ -1387,6 +1411,10 @@ async function sendAndWait(page: Page, text: string, bodiesBefore: number, media
     const sentAt = Date.now();
     await input.click();
     await page.keyboard.type(text);
+    // 上传参考素材或重新渲染可能重置参数，提交前只复核，不重发。
+    if (media === "video") {
+      for (const [label, option] of GEN.videoParams) await verifyVideoParam(page, label, option, 3000);
+    }
     beforeSend();
     await page.keyboard.press("Enter");
     // 带素材时上传完成前回车可能不生效：8 秒内没进入会话就等发送按钮可用后点击

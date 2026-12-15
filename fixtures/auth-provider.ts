@@ -249,13 +249,24 @@ function multipleNavosWindows(): boolean {
   return result.status === 12;
 }
 
-function confirmTestAccount(): boolean {
-  const command = `$ui=New-Object -ComObject WScript.Shell
-    $choice=$ui.Popup('请核对 Navos 左下角：当前账号是本次要使用的测试账号吗？选择“是”将开始本轮操作。若不是，请选“否”取消。',90,'Navos 桌面回归 · 确认测试账号',0x10124)
-    if ($choice -eq 6) {exit 0} else {exit 1}`;
-  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
-    { windowsHide: true, stdio: 'ignore', timeout: 95000 });
-  return result.status === 0 && !result.error;
+const ACCOUNT_CONFIRM_SECONDS = 180;
+
+/** 只有明确点“是”才继续。独立退出码避免把 PowerShell 启动失败或意外退出当作确认。 */
+export function confirmTestAccount(): void {
+  const command = `$ErrorActionPreference='Stop'
+    $ui=New-Object -ComObject WScript.Shell
+    $choice=$ui.Popup('请核对 Navos 左下角：当前账号是本次要使用的测试账号吗？选择“是”才开始。账号不符请选“否”。${ACCOUNT_CONFIRM_SECONDS} 秒后自动取消。',${ACCOUNT_CONFIRM_SECONDS},'Navos 桌面回归 · 确认测试账号',0x50124)
+    if ($choice -eq 6) {exit 6}
+    if ($choice -eq 7) {exit 7}
+    if ($choice -eq -1) {exit 10}
+    exit 11`;
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')],
+    { windowsHide: true, stdio: 'ignore', timeout: (ACCOUNT_CONFIRM_SECONDS + 10) * 1000 });
+  if (!result.error && !result.signal && result.status === 6) return;
+  if (!result.error && result.status === 7) throw new Error('未确认测试账号：已选择“否”，本轮已取消。');
+  if ((!result.error && result.status === 10) || (result.error as NodeJS.ErrnoException)?.code === 'ETIMEDOUT')
+    throw new Error(`未确认测试账号：等待 Windows 确认超时（${ACCOUNT_CONFIRM_SECONDS} 秒）。请在执行设备上保持桌面解锁，核对 Navos 左下角账号后选择“是”。`);
+  throw new Error('未确认测试账号：Windows 确认框未能正常运行。请检查交互式桌面、PowerShell 和 Windows Script Host。');
 }
 
 // The signed-out client renders its normal sidebar underneath the login dialog.
@@ -304,9 +315,14 @@ const PROVIDERS: Record<AuthMode, () => AuthProvider> = {
     async afterLaunch() { console.log('[桌面] 正在检查 Navos 登录状态。已登录时无需重复登录。'); },
     async assertLoggedIn(page) {
       await waitForDesktopLogin(page, 300_000, multipleNavosWindows);
-      console.log('[桌面] 登录页面检查通过，请在 90 秒内核对账号并在 Windows 确认框中选择“是”。');
-      if (!confirmTestAccount()) throw new Error('未确认测试账号，已取消后续测试。请检查当前账号和 Windows 确认框。');
+      await page.bringToFront();
+      const profile = page.locator('aside.left-sidebar .sidebar-bottom .user-profile').first();
+      const account = (await profile.innerText({ timeout: 2000 })).trim();
+      console.log(`[桌面] 登录页面检查通过，请在执行设备上核对 Navos 左下角账号，在 ${ACCOUNT_CONFIRM_SECONDS} 秒内通过置顶的 Windows 确认框选择“是”。`);
+      confirmTestAccount();
       await waitForDesktopLogin(page, 6000, multipleNavosWindows);
+      if (!account || account !== (await profile.innerText({ timeout: 2000 })).trim())
+        throw new Error('未确认测试账号：确认期间登录账号显示已变化，请重新核对账号。');
     },
   }),
   "reuse-profile": () => new ReuseProfileAuth(),

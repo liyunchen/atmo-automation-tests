@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.NAVOS_TEST_LAYER = "offline";
   process.env.NAVOS_L5_TARGET = "web";
 });
-import { enterGenMode, matchesModelLabel, openHistoryChat, selectModel } from "../specs/主流程回归/22-main-flow.spec.ts";
+import { enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
 
 const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
@@ -245,4 +245,92 @@ it("Web 采样刷新失败时原样抛错，不继续选择图片模型", async 
   const reload = vi.spyOn(page, "reload").mockRejectedValue(error);
   await expect(enterGenMode(page, "图片生成", "Seedream 5 Lite")).rejects.toBe(error);
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+// 只替换确认框依赖，不派发任何 Windows 或生成操作。
+const popup = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async (original) => ({ ...await original<typeof import("node:child_process")>(), spawnSync: popup }));
+import { confirmTestAccount, createAuthProvider } from "../fixtures/auth-provider.ts";
+
+it("W-036 识别分辨率 720p 和时长 5秒，避开隐藏入口、其他弹层与 1480p，接受重渲染", async () => {
+  await page.setContent(`
+    <div class="home-input-area" hidden><button class="gps-trigger">720P</button></div>
+    <div class="home-input-area">
+      <button class="gps-trigger" id="resolution" onclick="menu.hidden=false"><span class="gps-trigger__label">分辨率</span> 720p</button>
+      <button class="gps-trigger" onclick="document.title='wrong'">时长 5秒</button>
+      <span>480p</span>
+    </div>
+    <div class="gps-popover">画幅<button class="gps-item__label" onclick="document.title='wrong'">480p</button></div>
+    <div class="el-popover" hidden id="menu"><div class="gps-popover">分辨率
+      <button class="gps-item__label" onclick="document.title='wrong'">1480p</button>
+      <button class="gps-item__label" onclick="resolution.outerHTML = '&lt;button class=gps-trigger&gt;分辨率：480P&lt;/button&gt;';menu.hidden=true">480p</button>
+    </div></div>`);
+  await setVideoParams(page, undefined, 1500);
+  expect(await page.title()).toBe("");
+  expect(await page.locator(".home-input-area:visible .gps-trigger").first().innerText()).toBe("分辨率：480P");
+});
+
+it("旧版裸值和不同时长均按选项切换，已选值不再点", async () => {
+  await page.setContent(`<div class="home-input-area">
+    <button class="gps-trigger" id="size" onclick="m.hidden=false">720P</button>
+    <button class="gps-trigger" id="duration" onclick="seconds.hidden=false">10s</button></div>
+    <div class="el-popover" id="m" hidden><button onclick="size.textContent='480P';m.hidden=true">480P</button></div>
+    <div class="el-popover" id="seconds" hidden><button onclick="duration.textContent='5s';seconds.hidden=true">5 秒</button></div>`);
+  await setVideoParams(page, undefined, 1500);
+  await setVideoParams(page, undefined, 1500);
+  expect(await page.locator(".gps-trigger").allInnerTexts()).toEqual(["480P", "5s"]);
+  expect(await page.locator(".el-popover:visible").count()).toBe(0);
+});
+
+it("桌面 Mini 保持 480p、4 秒与关闭音频，关联弹层优先", async () => {
+  await page.setContent(`<div class="home-input-area"><button class="gps-trigger">分辨率 480p</button>
+    <button class="gps-trigger">时长 4 秒</button><button class="gps-trigger" id="sound" aria-controls="pick" onclick="pick.hidden=false">音频开启</button></div>
+    <div class="el-popover"><button onclick="document.title='wrong'">关闭</button></div>
+    <div class="el-popover" id="pick" hidden><button onclick="sound.textContent='音频关闭';pick.hidden=true"><span class="gps-item__label">关闭</span></button></div>`);
+  await setVideoParams(page, [["分辨率", "480p"], ["时长", "4秒"], ["音频", "关闭"]], 1500);
+  expect(await page.title()).toBe("");
+  expect(await page.locator("#sound").innerText()).toBe("音频关闭");
+});
+
+it.each([
+  ["缺失", "", "", /未找到唯一可见的「分辨率」/],
+  ["歧义", "<button class=gps-trigger>480p</button><button class=gps-trigger>720p</button>", "", /未找到唯一可见的「分辨率」/],
+  ["仅有无关面板", "<button class=gps-trigger>1080p</button>", "<div class=gps-popover>画幅<button>480p</button></div>", /菜单中未找到唯一/],
+  ["相似选项", "<button class=gps-trigger>720p</button>", "<div class=el-popover><button>1480P</button></div>", /菜单中未找到唯一/],
+  ["点击后仍未选中", "<button class=gps-trigger>720p</button>", "<div class=el-popover><button>480p</button></div>", /未唯一确认选中/],
+  ["缺时长", "<button class=gps-trigger>480p</button>", "", /未找到唯一可见的「时长」/],
+] as const)("参数%s时停止发送", async (_, trigger, menu, error) => {
+  await page.setContent(`<div class="home-input-area">${trigger}<span>480p 5秒</span></div>${menu}`);
+  await expect(setVideoParams(page, undefined, 500)).rejects.toThrow(error);
+});
+
+it("生成前重新核对：素材上传后恢复 720p 不能沿用原来的成功结果", async () => {
+  await page.setContent(`<div class="home-input-area"><button class="gps-trigger">分辨率 480p</button><button class="gps-trigger">时长5秒</button></div>`);
+  await setVideoParams(page);
+  await page.locator("button").first().evaluate(el => { el.textContent = "分辨率 720p"; });
+  await expect(verifyVideoParam(page, "分辨率", "480p", 350)).rejects.toThrow(/停止发送/);
+});
+
+it.each([
+  [{ status: 7 }, /已选择“否”/], [{ status: 10 }, /确认超时/],
+  [{ status: null, error: { code: "ETIMEDOUT" } }, /确认超时/],
+  [{ status: 0 }, /未能正常运行/], [{ status: 1 }, /未能正常运行/],
+  [{ status: null, error: { code: "ENOENT" } }, /未能正常运行/],
+  [{ status: 6, signal: "SIGTERM" }, /未能正常运行/],
+] as const)("Windows 未明确同意时中止，区分原因 %#", (result, reason) => {
+  popup.mockReset().mockReturnValue(result);
+  expect(confirmTestAccount).toThrow(reason);
+  expect(popup).toHaveBeenCalledTimes(1);
+});
+
+it("Windows 确认前后账号显示改变时拒绝执行", async () => {
+  await page.setContent(`<aside class="left-sidebar"><div class="sidebar-bottom"><div class="user-profile">测试账号甲</div></div>
+    <div class="sidebar-nav"><button class="nav-item">新对话</button></div></aside>`);
+  const auth = createAuthProvider("interactive-desktop");
+  popup.mockReset().mockImplementation(() => {
+    void page.locator(".user-profile").evaluate(el => { el.textContent = "测试账号乙"; });
+    return { status: 6 };
+  });
+  await expect(auth.assertLoggedIn(page)).rejects.toThrow(/账号显示已变化/);
+  expect(popup).toHaveBeenCalledTimes(1);
 });
