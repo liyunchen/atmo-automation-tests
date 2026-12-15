@@ -77,6 +77,7 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
   const serverErrors: string[] = [];
   /** 本轮新建的会话（标题关键字 → 会话 URL） */
   const sessions: Record<string, string> = {};
+  const historyChat = (key: "A" | "B"): HistoryChat => ({ key, marker: `[${RUN_ID}-${key}]`, url: sessions[key]! });
   let lastBalance: { value: number; at: number } | null = null;
 
   async function launch(): Promise<void> {
@@ -349,6 +350,7 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
   it(caseTitle("W-030", "P0", `新会话（${MODELS.glmFlash.name}）：回复非空、生成会话与标题、本轮消耗与余额扣减一致`), async () => {
     const r = await startChat(page, { model: MODELS.glmFlash, text: `[${RUN_ID}-A] 请只回复两个字：收到。` });
     sessions.A = r.url;
+    await recordReplyModel(page, "A", MODELS.glmFlash.name);
     expect(r.cost, "本轮应显示积分消耗").toBeGreaterThan(0);
     expect(r.balanceDrop, "余额扣减应等于本轮显示的消耗").toBe(r.cost);
   }, PAID_TIMEOUT_MS);
@@ -357,20 +359,22 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
     if (guidedRun && !sessions.A) { markSkipped("本轮未取得会话 A，跳过依赖该会话的操作"); return; }
     const r = await startChat(page, { model: MODELS.deepseekFlash, text: `[${RUN_ID}-B] 请只回复两个字：好的。` });
     sessions.B = r.url;
+    await recordReplyModel(page, "B", MODELS.deepseekFlash.name);
     expect(r.cost).toBeGreaterThan(0);
-    await navigate(page, sessions.A!);
-    await waitForModelChip(page, MODELS.glmFlash.name, "回到会话 A 后", 30_000);
-    await navigate(page, sessions.B!);
-    await waitForModelChip(page, MODELS.deepseekFlash.name, "回到会话 B 后", 30_000);
+    expect(new URL(sessions.B).pathname, "会话 A 和 B 应有不同地址").not.toBe(new URL(sessions.A!).pathname);
+    await openHistoryChat(page, historyChat("A"), MODELS.glmFlash.name);
+    await openHistoryChat(page, historyChat("B"), MODELS.deepseekFlash.name);
   }, PAID_TIMEOUT_MS);
 
   it(caseTitle("W-032", "P1", `会话内切换到 ${MODELS.qwenFlash.name} 追问：同一会话新增一轮回复`), async () => {
     if (guidedRun && !sessions.B) { markSkipped("本轮未取得会话 B，跳过依赖该会话的操作"); return; }
-    await navigate(page, sessions.B!);
-    await page.locator(".tiptap").first().waitFor({ state: "visible", timeout: 30_000 });
+    const chat = historyChat("B");
+    await openHistoryChat(page, chat);
     const before = await page.locator(".markdown-body").count();
     await selectModel(page, MODELS.qwenFlash);
+    if (!await isCurrentChat(page, chat)) throw new Error("选择模型后无法确认仍在会话 B，未发送追问");
     const r = await sendAndWait(page, `[${RUN_ID}-B2] 再只回复两个字：明白。`, before);
+    await recordReplyModel(page, "B 追问", MODELS.qwenFlash.name);
     expect(new URL(page.url()).pathname, "追问应留在同一会话").toBe(new URL(sessions.B!).pathname);
     expect(r.cost).toBeGreaterThan(0);
   }, PAID_TIMEOUT_MS);
@@ -1038,9 +1042,20 @@ async function modelChipText(page: Page): Promise<string> {
 }
 
 export function matchesModelLabel(label: string, modelName: string): boolean {
-  // 型号本身必须完整一致。客户端可能把思考强度紧贴在名称后面，如「GLM 5.3 Flash最高」。
-  const exact = new RegExp(`^${escapeRe(modelName)}(?:\\s*(?:最高|很高|高|中|低|关闭|Maximum|Highest|Very high|High|Medium|Low|Off))?$`);
-  return exact.test(normalizeModelLabel(label));
+  const text = normalizeModelLabel(label);
+  if (!modelName || !text.startsWith(modelName)) return false;
+  // 型号必须完整匹配，只有明确的思考强度可紧贴型号或另起一行。不能吞掉 Plus 或版本编号。
+  const level = text.slice(modelName.length).trim();
+  return !level || /^(?:最高|极高|很高|高|中|低|关闭|Maximum|Highest|Very high|High|Medium|Low|Off)$/.test(level);
+}
+
+// 回复后的输入框只代表此刻的界面状态，不能据此推断后端调用了哪个模型。
+async function recordReplyModel(page: Page, session: string, expected: string): Promise<void> {
+  const label = await modelChipText(page).catch(() => "");
+  const status = !label ? "未读到唯一模型" : matchesModelLabel(label, expected) ? "一致" : "不一致";
+  const detail = `会话 ${session} 回复后：发送前「${expected}」，当前回显「${label || "未知"}」（${status}）`;
+  step(detail);
+  if (!guidedRun) console.log(detail);
 }
 
 async function waitForModelChip(page: Page, name: string, context: string, timeoutMs = 10_000): Promise<void> {
@@ -1463,6 +1478,34 @@ async function sendAndWait(page: Page, text: string, bodiesBefore: number, media
     return { url: page.url(), reply, cost, balanceDrop: before - after, mediaCount };
   } finally {
     page.off("response", onBalance);
+  }
+}
+
+type HistoryChat = { key: "A" | "B"; marker: string; url: string };
+
+async function isCurrentChat(page: Page, chat: HistoryChat): Promise<boolean> {
+  const target = new URL(chat.url);
+  const current = new URL(page.url());
+  if (current.origin !== target.origin || current.pathname !== target.pathname) return false;
+  // 侧栏同时存在 A/B。只认会话内容区里的本轮标记，避免路由先变、正文仍为上一会话。
+  const marker = await page.getByText(chat.marker).filter({ visible: true }).evaluateAll((nodes) =>
+    nodes.some((node) => !node.closest("aside, header, [role=banner], section.chat-history-section, .tiptap")));
+  return marker && (await page.locator(".markdown-body:visible").count()) > 0 && page.locator(".tiptap").first().isVisible();
+}
+
+export async function openHistoryChat(page: Page, chat: HistoryChat, expectedModel?: string, timeoutMs = 30_000): Promise<void> {
+  if (!await isCurrentChat(page, chat)) {
+    step(`从侧栏打开会话 ${chat.key}`);
+    // 走客户端自己的切换逻辑；不能直接改路由或重选模型来满足保持性断言。
+    const row = page.locator("section.chat-history-section div.group:visible").filter({ hasText: chat.marker });
+    await row.click({ timeout: timeoutMs });
+    await waitFor(() => isCurrentChat(page, chat), {
+      timeoutMs, intervalMs: 200, message: `侧栏切换后未确认会话 ${chat.key} 的地址、内容及输入框`,
+    });
+  }
+  if (expectedModel) {
+    await waitForModelChip(page, expectedModel, `回到会话 ${chat.key} 后`, timeoutMs);
+    if (!await isCurrentChat(page, chat)) throw new Error(`核对模型时已离开会话 ${chat.key}`);
   }
 }
 

@@ -3,8 +3,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 vi.hoisted(() => { process.env.NAVOS_TEST_LAYER = "offline"; });
-import { matchesModelLabel, selectModel } from "../specs/主流程回归/22-main-flow.spec.ts";
+import { matchesModelLabel, openHistoryChat, selectModel } from "../specs/主流程回归/22-main-flow.spec.ts";
 
+const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
 let browser: Browser;
 let page: Page;
@@ -28,7 +29,7 @@ async function setup(mode: string, model = glm.name) {
     <div id="list" class="model-dropdown-content" hidden><div class="model-list-scroll-area">
       <button class="model-menu-item"><span class="model-item-name">钛极 ultra</span></button>
       <div style="height:450px"></div><div style="position:relative">
-      <button id="vendor" class="model-vendor-trigger"><span class="model-vendor-name">智谱</span></button></div>
+      <button id="vendor" class="model-vendor-trigger"><span class="model-vendor-name">${mode === "extreme" ? qwen.vendor : glm.vendor}</span></button></div>
       <div style="height:250px"></div></div></div>
     <div class="model-submenu-content" id="sub" hidden>
       <button class="model-menu-item"><span class="model-item-name">GLM 5.3 Flash Plus</span></button>
@@ -56,7 +57,7 @@ async function setup(mode: string, model = glm.name) {
       for (const item of document.querySelectorAll('.model-menu-item')) item.onclick = () => {
         clicks.textContent += item.innerText;
         const name = item.innerText;
-        chip.textContent = name + ' 高';
+        chip.textContent = name + (mode === 'extreme' ? ' 极高' : ' 高');
         if (mode === 'chipless') {
           chip.classList.remove('model-chip');
           chip.setAttribute('aria-label', '选择模型');
@@ -112,6 +113,21 @@ it("其他按钮即使显示目标型号也不能放行，超时报告最后显�
   expect(await page.locator("#clicks").textContent()).toBe(glm.name);
 }, 16000);
 
+it("会话 B 切换 Qwen 后显示极高，确认型号且只点一次", async () => {
+  await setup("extreme", qwen.name);
+  await selectModel(page, qwen);
+  expect(await page.locator("#chip").innerText()).toBe("Qwen 3.8 Flash 极高");
+  expect(await page.locator("#clicks").innerText()).toBe(qwen.name);
+}, 15000);
+
+it("Qwen 的极高可分行或紧贴型号，不接受其他型号及额外后缀", () => {
+  expect(matchesModelLabel("Qwen 3.8 Flash极高", qwen.name)).toBe(true);
+  expect(matchesModelLabel("Qwen 3.8 Flash\n极高", qwen.name)).toBe(true);
+  expect(matchesModelLabel("Qwen 3.8 Flash Plus 极高", qwen.name)).toBe(false);
+  expect(matchesModelLabel("Qwen 3.8 Flash 极高 Plus", qwen.name)).toBe(false);
+  expect(matchesModelLabel("钛极 ultra 高", glm.name)).toBe(false);
+});
+
 it("切回会话时严格区分带编号的型号，兼容分行和紧贴的思考强度", () => {
   const deepseek = "DeepSeek V4.1 Flash 1017";
   expect(matchesModelLabel(`${deepseek}\n最高`, deepseek)).toBe(true);
@@ -147,3 +163,51 @@ it("缺失时报告真实候选，不选同前缀或近似型号", async () => {
   await expect(selectModel(page, glm)).rejects.toThrow(/子菜单.*GLM 5\.3 Flash Plus.*GLM 5x3 Flash/);
   expect(await page.locator("#clicks").textContent()).toBe("");
 }, 20000);
+
+const chatA = { key: "A", marker: "[e2etest-A]", url: "https://navos.test/1700/assistant/chat/thread:A" } as const;
+const chatB = { key: "B", marker: "[e2etest-B]", url: "https://navos.test/1700/assistant/chat/thread:B" } as const;
+
+async function setupHistory(mode: "ready" | "stale" | "wrong-model" | "wrong-path") {
+  await page.route("https://navos.test/**", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `
+    <aside><section class="chat-history-section">
+      <div class="group" hidden>[e2etest-A]</div><div class="group">[e2etest-A2]</div>
+      <div class="group" id="A">[e2etest-A] 收到</div><div class="group" id="B">[e2etest-B] 好的</div>
+    </section></aside>
+    <header id="title">[e2etest-B]</header>
+    <main><p id="prompt">[e2etest-B] 好的</p><div class="markdown-body">好的</div>
+      <div class="tiptap" contenteditable="true"></div><button class="model-chip">DeepSeek V4.1 Flash 1017 高</button>
+    </main><output></output>
+    <script>
+      const mode = ${JSON.stringify(mode)};
+      for (const row of document.querySelectorAll('.group')) row.onclick = () => {
+        document.querySelector('output').textContent += row.id;
+        document.querySelector('header').textContent = row.innerText;
+        if (mode !== 'wrong-path') history.pushState({}, '', '/1700/assistant/chat/thread:' + row.id);
+        setTimeout(() => {
+          if (mode !== 'stale') document.querySelector('#prompt').textContent = row.innerText;
+          document.querySelector('.model-chip').textContent = mode === 'wrong-model' ? '钛极 ultra 高'
+            : row.id === 'A' ? 'GLM 5.3 Flash 最高' : 'DeepSeek V4.1 Flash 1017 高';
+        }, 100);
+      };
+    </script>` }));
+  await page.goto(chatB.url);
+}
+
+it("从侧栏切回 A、B，等正文更新；追问复用已在前台的 B", async () => {
+  await setupHistory("ready");
+  await openHistoryChat(page, chatA, glm.name, 2000);
+  await openHistoryChat(page, chatB, "DeepSeek V4.1 Flash 1017", 2000);
+  await openHistoryChat(page, chatB, undefined, 2000);
+  expect(await page.locator("output").textContent()).toBe("AB");
+});
+
+it.each(["stale", "wrong-path"] as const)("不能只靠侧栏标记、地址或模型就确认会话：%s", async mode => {
+  await setupHistory(mode);
+  await expect(openHistoryChat(page, chatA, glm.name, 700)).rejects.toThrow(/未确认会话 A 的地址、内容及输入框/);
+});
+
+it("回到 A 显示钛极时保留真实错误，不重选 GLM 或重发消息", async () => {
+  await setupHistory("wrong-model");
+  await expect(openHistoryChat(page, chatA, glm.name, 800)).rejects.toThrow(/回到会话 A 后未确认模型 GLM.*钛极 ultra 高/);
+  expect(await page.locator("output").textContent()).toBe("A");
+});
