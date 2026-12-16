@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.NAVOS_TEST_LAYER = "offline";
   process.env.NAVOS_L5_TARGET = "web";
 });
-import { enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
+import { submitChat, enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
 
 const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
@@ -333,4 +333,114 @@ it("Windows 确认前后账号显示改变时拒绝执行", async () => {
   });
   await expect(auth.assertLoggedIn(page)).rejects.toThrow(/账号显示已变化/);
   expect(popup).toHaveBeenCalledTimes(1);
+});
+
+const submitGuard = vi.hoisted(() => vi.fn());
+vi.mock("../fixtures/windows-run.ts", async (original) => ({
+  ...await original<typeof import("../fixtures/windows-run.ts")>(), beforeSend: submitGuard,
+}));
+const videoPrompt = "[e2etest-V] 一只小猫在草地上慢慢走。";
+async function setupSend() {
+  submitGuard.mockReset();
+  await page.route("https://navos.test/**", route => route.fulfill({ contentType: "text/html", body: '<div></div>' }));
+  await page.goto("https://navos.test/1700/assistant/home");
+  await page.setContent(`
+    <div class="home-input-area" hidden><button class="send-btn">隐藏</button></div>
+    <div class="home-input-area">
+      <span>视频生成</span><span id="model">Seedance 2.0</span>
+      <button class="gps-trigger" id="size">分辨率 480p</button><button class="gps-trigger">时长 5秒</button>
+      <div class="tiptap" contenteditable="true"></div>
+      <div class="send-btn send-btn--disabled" id="send">↑</div>
+    </div><aside>[e2etest-V]</aside><main></main>
+    <script>
+      document.title = '';
+      document.addEventListener('keydown', event => { if (event.key === 'Enter') document.title += 'Enter'; });
+      send.onclick = () => { document.title += 'click'; };
+    </script>`);
+}
+
+it("W-036 等待估价完成后仅点一次，再等本轮正文；忽略侧栏和隐藏按钮", async () => {
+  await setupSend();
+  await page.evaluate(() => {
+    const send = document.querySelector<HTMLElement>("#send")!;
+    document.querySelector(".tiptap")!.addEventListener("input", () => {
+      setTimeout(() => send.classList.remove("send-btn--disabled"), 350);
+    });
+    send.addEventListener("click", () => {
+      if (send.classList.contains("send-btn--disabled")) return;
+      history.pushState({}, "", "/1700/assistant/chat/agent%3Amain%3Athread%3A123");
+      setTimeout(() => { document.querySelector("main")!.textContent = "[e2etest-V] 一只小猫"; }, 350);
+    });
+  });
+  await submitChat(page, videoPrompt, "video", 2400);
+  expect(await page.locator("main").innerText()).toContain("[e2etest-V]");
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([1, "click"]);
+});
+
+it.each(["class", "aria", "disabled", "pointer", "multiple"])("W-036 发送受阻（%s）不登记提交、不按回车", async (mode) => {
+  await setupSend();
+  await page.locator("#send").evaluate((el, mode) => {
+    if (mode !== "class") el.classList.remove("send-btn--disabled");
+    if (mode === "aria") el.setAttribute("aria-disabled", "true");
+    if (mode === "disabled") el.setAttribute("disabled", "");
+    if (mode === "pointer") (el as HTMLElement).style.pointerEvents = "none";
+    if (mode === "multiple") el.after(el.cloneNode(true));
+  }, mode);
+  await expect(submitChat(page, videoPrompt, "video", 350)).rejects.toThrow(/发送按钮.*未发送/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([0, ""]);
+});
+
+it.each(["size", "model", "draft"])("W-036 等待结束时参数或草稿已变（%s），不发送", async (mode) => {
+  await setupSend();
+  await page.evaluate(mode => {
+    document.querySelector("#send")!.classList.remove("send-btn--disabled");
+    if (mode === "size") document.querySelector("#size")!.textContent = "720p";
+    if (mode === "model") document.querySelector("#model")!.textContent = "Seedance 2.0 Mini";
+    if (mode === "draft") document.querySelector(".tiptap")!.textContent = "旧草稿";
+  }, mode);
+  await expect(submitChat(page, videoPrompt, "video", 500)).rejects.toThrow(/未发送|停止发送/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([0, ""]);
+});
+
+it.each([false, true])("W-036 点击后无回执（跳转 %s），不能凭草稿或侧栏判定成功，也不能补发", async (navigate) => {
+  await setupSend();
+  await page.locator("#send").evaluate((el, navigate) => {
+    el.classList.remove("send-btn--disabled");
+    if (navigate) el.addEventListener("click", () => history.pushState({}, "", "/1700/assistant/chat/thread:new"));
+  }, navigate);
+  await expect(submitChat(page, videoPrompt, "video", 500)).rejects.toThrow(navigate ? /未看到本轮消息/ : /仍在首页/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([1, "click"]);
+});
+
+it("W-036 点击前复核时按钮重新禁用，停止提交", async () => {
+  await setupSend();
+  await page.locator("#send").evaluate(el => {
+    el.classList.remove("send-btn--disabled");
+    document.querySelector("#size")!.textContent = "720p";
+    setTimeout(() => {
+      el.classList.add("send-btn--disabled");
+      document.querySelector("#size")!.textContent = "480p";
+    }, 450);
+  });
+  await expect(submitChat(page, videoPrompt, "video", 1500)).rejects.toThrow(/按钮状态已改变/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([0, ""]);
+});
+
+it("W-035 保留付费保护，拒绝后不触发任何发送动作", async () => {
+  await setupSend();
+  await page.evaluate(() => {
+    document.querySelector("#send")!.classList.remove("send-btn--disabled");
+    document.querySelector("#model")!.textContent = "Seedream 5 Lite";
+    document.querySelector("span")!.textContent = "图片生成";
+  });
+  submitGuard.mockImplementationOnce(() => { throw new Error("本次未确认发送"); });
+  await expect(submitChat(page, "[e2etest-I] 画猫", "img", 1000)).rejects.toThrow(/未确认发送/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([1, ""]);
+});
+
+it("普通对话仍用一次回车，停在首页时不再补点按钮", async () => {
+  await setupSend();
+  await page.locator("#send").evaluate(el => el.classList.remove("send-btn--disabled"));
+  await expect(submitChat(page, "[e2etest-A] 收到", undefined, 450)).rejects.toThrow(/仍在首页/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([1, "Enter"]);
 });
