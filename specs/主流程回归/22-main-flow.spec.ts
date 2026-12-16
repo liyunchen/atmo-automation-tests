@@ -1389,6 +1389,79 @@ async function startChat(
   return r;
 }
 
+// 上传、估价和编辑器更新都可能暂时禁用发送。只等可操作状态，不用回车试发。
+async function readyMediaSend(area: Locator, timeoutMs: number): Promise<Locator> {
+  const send = area.locator('.send-btn, button.send-button, [data-testid="chat-send"]').filter({ visible: true });
+  let reason = "未找到发送按钮";
+  await waitFor(async () => {
+    const count = await send.count();
+    if (count !== 1) {
+      reason = count ? "存在多个发送按钮" : "未找到发送按钮";
+      return false;
+    }
+    reason = "发送按钮仍不可用，请检查素材、预计积分和页面提示";
+    return canSend(send);
+  }, { timeoutMs, intervalMs: 200, get message() { return reason + "，未发送"; } });
+  // 先验证命中、遮挡和动画，不在未能操作时写入待核实标记。
+  await send.click({ trial: true, timeout: Math.min(timeoutMs, 3000) }).catch(() => {
+    throw new Error("发送按钮被遮挡或尚未稳定，未发送");
+  });
+  return send;
+}
+
+// Navos 的非原生按钮有时只通过 send-btn--disabled 表达禁用状态。
+async function canSend(send: Locator) {
+  return await send.isEnabled() && send.evaluate((el) =>
+    !el.matches('[disabled], [aria-disabled="true"], [aria-busy="true"]') &&
+    !/(?:^|[\s_-])(?:disabled|loading)(?:$|[\s_-])/.test(el.className) &&
+    getComputedStyle(el).pointerEvents !== "none");
+}
+
+export async function submitChat(page: Page, text: string, media?: "img" | "video", timeoutMs = 60_000) {
+  const area = page.locator(".home-input-area:visible");
+  const input = media ? area.locator(".tiptap:visible") : page.locator(".tiptap:visible").first();
+  await input.click();
+  let send: Locator | undefined;
+  if (media) {
+    await page.keyboard.insertText(text);
+    step("已填写生成提示词，等待发送按钮可用");
+    send = await readyMediaSend(area, timeoutMs);
+    // 等待期间页面可能重绘或退出生成模式。不能改作普通对话发送。
+    const mode = media === "video" ? "视频生成" : "图片生成";
+    const model = media === "video" ? GEN.video : GEN.image;
+    if (!await area.getByText(mode, { exact: true }).filter({ visible: true }).count() ||
+        await area.getByText(model, { exact: true }).filter({ visible: true }).count() !== 1) {
+      throw new Error("生成模式或模型已改变，未发送");
+    }
+    if (media === "video") {
+      for (const [label, option] of GEN.videoParams) await verifyVideoParam(page, label, option, Math.min(3000, timeoutMs));
+    }
+    if ((await input.innerText()).trim() !== text) throw new Error("生成提示词与本轮不一致，未发送");
+    if (await send.count() !== 1 || !await canSend(send)) throw new Error("发送按钮状态已改变，未发送");
+  } else {
+    await page.keyboard.type(text);
+  }
+  const sentAt = Date.now();
+  beforeSend();
+  if (send) await send.click({ timeout: 3000 });
+  else await page.keyboard.press("Enter");
+  // 提交后只能观察。没有跳转不能证明未派发，绝不补点发送。
+  await waitFor(() => /\/assistant\/chat\/(?:[^/?#]*:)?thread:[^/?#]+/.test(decodeURIComponent(page.url())), {
+    timeoutMs, intervalMs: 300,
+    get message() {
+      return /\/assistant\/home/.test(page.url())
+        ? "发送后仍在首页，提交结果待核实，请勿重发"
+        : "发送后未识别到会话，提交结果待核实，请勿重发";
+    },
+  });
+  const marker = text.match(/^\[[^\]]+\]/)?.[0] ?? text.slice(0, 16);
+  await waitFor(() => page.getByText(marker).filter({ visible: true }).evaluateAll((nodes) =>
+    nodes.some((node) => !node.closest("aside, header, section.chat-history-section, .home-input-area, .tiptap"))), {
+    timeoutMs, intervalMs: 300, message: "已进入会话但未看到本轮消息，提交结果待核实，请勿重发",
+  });
+  return sentAt;
+}
+
 async function sendAndWait(page: Page, text: string, bodiesBefore: number, media?: "img" | "video", refs = 0): Promise<ChatResult> {
   const balance: number[] = [];
   const onBalance = async (r: PlaywrightResponse): Promise<void> => {
@@ -1398,33 +1471,11 @@ async function sendAndWait(page: Page, text: string, bodiesBefore: number, media
   // 生成类费用会延迟落账（海外图片实测超过 90 秒），先等余额稳定再取基准，避免把上一条的费用算进来
   const before = media && genBaseline !== null ? genBaseline : await readHeaderCredits(page);
   genBaseline = null;
-  if (media) {
-    // 发送前确认仍在生成模式，否则会作为普通对话发出
-    const mode = media === "img" ? "图片生成" : "视频生成";
-    expect((await page.locator(".home-input-area").first().innerText()).includes(mode), `发送前输入框应仍处于「${mode}」模式`).toBe(true);
-  }
   // 本轮结束以「共消耗 N」出现为准；桌面端生成先回「正在为你生成」，生成完成后才显示共消耗（含媒体费用）
   const usageBefore = await page.locator(".chat-tool-usage .chat-tool-credit-value").count();
   page.on("response", onBalance);
   try {
-    const input = page.locator(".tiptap").first();
-    const sentAt = Date.now();
-    await input.click();
-    await page.keyboard.type(text);
-    // 上传参考素材或重新渲染可能重置参数，提交前只复核，不重发。
-    if (media === "video") {
-      for (const [label, option] of GEN.videoParams) await verifyVideoParam(page, label, option, 3000);
-    }
-    beforeSend();
-    await page.keyboard.press("Enter");
-    // 带素材时上传完成前回车可能不生效：8 秒内没进入会话就等发送按钮可用后点击
-    if (!guidedRun) await waitFor(() => /\/assistant\/chat\//.test(page.url()), { timeoutMs: 8_000, intervalMs: 500 }).catch(async () => {
-      const send = page.locator(".home-input-area .send-btn, .home-input-area button[class*=send]").last();
-      await waitFor(async () => (await send.isEnabled().catch(() => false)) && !((await send.getAttribute("class")) ?? "").includes("disabled"), { timeoutMs: 60_000, intervalMs: 500, message: "发送按钮一直不可用" });
-      await send.click();
-    });
-    await waitFor(() => /\/assistant\/chat\/.+thread:/.test(decodeURIComponent(page.url())), { timeoutMs: 60_000, intervalMs: 500, message: `发送后未进入会话（${page.url()}）` });
-    await page.waitForFunction((t: string) => document.body.innerText.includes(t), text.slice(0, 16), { timeout: 60_000 });
+    const sentAt = await submitChat(page, text, media);
     step("已进入会话，等待本轮回复与消耗记录");
     await page.waitForTimeout(3000);
     // 生成的图片以文件卡片（.file-card__image-preview）展示；只数它，避免把头像、用户上传的参考图算进去
