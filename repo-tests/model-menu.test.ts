@@ -7,7 +7,7 @@ vi.hoisted(() => {
   process.env.NAVOS_TEST_LAYER = "offline";
   process.env.NAVOS_L5_TARGET = "web";
 });
-import { waitForChatUsage, submitChat, enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
+import { checkSuggestedPrompt, readEstimate, uploadReference, waitForChatUsage, submitChat, enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
 
 const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
@@ -492,4 +492,84 @@ it("未弹条款时照常读取本轮消耗", async () => {
   await page.locator("#agree").evaluate(el => el.setAttribute("hidden", ""));
   await waitForChatUsage(page, Date.now(), 0, "video", termsTiming);
   expect(await page.title()).toBe("");
+});
+
+// 通过本地 filechooser 走同一份真实素材，页面离线，所有发送只写测试计数器。
+async function setupReference() {
+  await setupSend();
+  await page.locator(".home-input-area:visible").evaluate(root => {
+    document.querySelector("#send")!.classList.remove("send-btn--disabled");
+    root.insertAdjacentHTML("afterbegin", '<div id="grid"></div><button class="attachment-grid__add">+</button><input type="file" hidden accept="image/*,video/*"><span id="price">预计 499 积分</span>');
+    const file = root.querySelector("input")!;
+    const editor = root.querySelector<HTMLElement>(".tiptap")!;
+    const grid = root.querySelector("#grid")!;
+    root.querySelector("button")!.onclick = () => file.click();
+    file.onchange = () => {
+      const name = file.files![0]!.name;
+      const label = name === "real_cat.jpg" ? "图片1" : name.endsWith(".mp4") ? "视频1" : "未知";
+      grid.innerHTML = '<div class="attachment-grid__item"><span class="attachment-grid__reference-name">' + label + '</span><button class="attachment-grid__del">X</button></div>';
+      grid.querySelector("button")!.onclick = () => { grid.replaceChildren(); editor.querySelector(".chip")?.remove(); };
+      editor.innerHTML += '<span contenteditable="false" class="chip"><img><span class="chip__attach-name">' + label + '</span></span>&nbsp;\u200b';
+      file.value = "";
+      if (label === "视频1") setTimeout(() => { root.querySelector("#price")!.textContent = "预计1,208积分"; }, 180);
+    };
+    document.querySelector("#send")!.addEventListener("click", () => {
+      history.pushState({}, "", "/1700/assistant/chat/thread:test");
+      document.querySelector("main")!.textContent = editor.innerText;
+    });
+  });
+}
+
+it("W-037 → 038 → 039 清掉未发送的旧草稿和引用，分别只发送一次正确素材及正文", async () => {
+  await setupReference();
+  for (const id of ["IR", "VI", "VV"]) {
+    const ref = id === "VV" ? "视频1" : "图片1";
+    const img = id === "IR";
+    await page.evaluate(img => {
+      history.pushState({}, "", "/1700/assistant/home");
+      document.querySelector(".home-input-area:not([hidden]) > span:not(#price)")!.textContent = img ? "图片生成" : "视频生成";
+      document.querySelector("#model")!.textContent = img ? "Seedream 5 Lite" : "Seedance 2.0";
+    }, img);
+    await uploadReference(page, ref, 1600);
+    if (id === "VV") expect(await readEstimate(page)).toBe(1208);
+    const prompt = "[e2etest-" + id + "] 参考素材生成。";
+    await submitChat(page, prompt, img ? "img" : "video", 1500, ref);
+    expect((await page.locator("main").innerText()).replace(/[\s\u200b]+/g,"")).toEqual(ref + prompt.replace(/\s/g, ""));
+  }
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([3, "clickclickclick"]);
+}, 14000);
+
+it.each(["drop", "wrong", "plain", "double", "extra", "stale", "duplicate", "replaced"])("参考素材或正文异常 %s，禁止提交", async mode => {
+  await setupReference();
+  await uploadReference(page, "图片1", 1500);
+  await page.locator(".tiptap").evaluate((el, mode) => {
+    const chip = el.querySelector(".chip__attach-name")!;
+    const item = document.querySelector(".attachment-grid__item")!;
+    if (mode === "drop") item.remove();
+    if (mode === "wrong") chip.textContent = "视频1";
+    if (mode === "plain") el.textContent = "图片1";
+    if (mode === "double") chip.after(chip.cloneNode(true));
+    if (mode === "extra") item.after(item.cloneNode(true));
+    if (mode === "stale") el.prepend("上个草稿");
+    if (mode === "duplicate") el.addEventListener("input", () => el.append("[e2etest-V] 一只小猫在草地上慢慢走。"));
+    if (mode === "replaced") el.addEventListener("input", () => item.querySelector("span")!.textContent = "视频1");
+  }, mode);
+  await expect(submitChat(page, videoPrompt, "video", 700, "图片1")).rejects.toThrow(/未发送/);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([0, ""]);
+});
+
+it("W-026 等待两秒后才到达的回填，推荐问只点一次", async () => {
+  await setupSend();
+  await page.evaluate(() => {
+    const btn = document.createElement("button");
+    btn.textContent = "试试这样问";
+    btn.className = "scene-prompt-row";
+    btn.onclick = () => {
+      document.title += "once";
+      setTimeout(() => { document.querySelector(".tiptap")!.textContent = "推荐问题"; }, 2300);
+    };
+    document.body.append(btn);
+  });
+  await checkSuggestedPrompt(page);
+  expect([submitGuard.mock.calls.length, await page.title()]).toEqual([0, "once"]);
 });

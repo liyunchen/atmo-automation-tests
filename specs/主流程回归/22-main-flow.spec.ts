@@ -5,9 +5,10 @@ import {desktopHooks, desktopRun, guidedRun, webRun, ready, step, beforeSend, re
  * 覆盖思路：先用 scripts/主流程回归/web_explore.mjs 探测出每个页面的可交互元素（结果/主流程回归/web探测/inventory-cn-web.json），
  * 再按「应点尽点」补齐：每个入口点进去、每个弹层打开再关闭、每种发起会话的方式各跑一次。
  *
- * 会产生费用的用例（每轮约 1,500～2,500 积分，按国内价格）：
+ * 会产生费用的用例（按当前平台、模型和素材计费）：
  *   W-030 GLM 5.3 Flash 新会话、W-031 DeepSeek V4.1 Flash 新会话、W-032 同会话切 Qwen 3.8 Flash 追问、
- *   W-033 技能发起会话、W-034 数字员工发起会话、W-035 图片生成（Seedream 5 Lite）、W-036 视频生成（Seedance 2.0 480P 5s）
+ *   W-033 技能发起会话、W-034 数字员工发起会话、W-035 图片生成（Seedream 5 Lite）、W-036 视频生成（Seedance 2.0 480P 5s），
+ *   W-037～039 参考图生成图片、参考图或视频生成视频
  *   模型都选列表里倍率最低的几档。
  *
  * 不做的写操作（只打开、只读或打开后取消）：删除资源/会话（除非 NAVOS_E2E_CLEANUP=1，只删本轮 e2e 会话）、
@@ -321,14 +322,7 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
 
   it(caseTitle("W-026", "P1", "「试试这样问」推荐问点击后只填入输入框、不自动发送"), async () => {
     await go(page, "/assistant/home");
-    const prompt = page.locator(".scene-prompt-row, .scene-prompt-text").first();
-    await prompt.waitFor({ state: "visible", timeout: 30_000 });
-    const text = (await prompt.innerText()).trim();
-    await prompt.click();
-    await page.waitForTimeout(2000);
-    expect(page.url(), "点推荐问不应直接发起会话").toMatch(/\/assistant\/home/);
-    const filled = (await page.locator(".home-input-area .tiptap").first().innerText()).trim();
-    expect(filled.length, `点「${text}」后输入框应被填入内容`).toBeGreaterThan(0);
+    await checkSuggestedPrompt(page);
     await clearComposer(page);
   }, CASE_TIMEOUT_MS);
 
@@ -463,9 +457,9 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
     await go(page, "/assistant/home");
     await enterGenMode(page, "图片生成", GEN.image);
     if (DESKTOP) expect(await uploadBoxes(page), "图片模式只应有图片上传框").toEqual(["图片"]);
-    const accept = await uploadRef(page, FIXTURE_REAL_IMAGE);
+    const accept = await uploadReference(page, "图片1");
     if (!DESKTOP) expect(accept, "图片模式只应接受图片").toMatch(/^image\/\*$/);
-    const r = await startChat(page, { model: null, text: `[${RUN_ID}-IR] 参考这张图，改成水彩风格。`, keepComposer: true, media: "img", refCount: 1 });
+    const r = await startChat(page, { model: null, text: `[${RUN_ID}-IR] 参考这张图，改成水彩风格。`, keepComposer: true, media: "img", reference: "图片1" });
     expect(r.mediaCount, "会话里应出现生成的图片").toBeGreaterThan(0);
     expect(r.balanceDrop, `扣费应为 对话消耗 ${r.cost} + 图片 ${GEN.capImage} 以内`).toBeLessThanOrEqual(r.cost + GEN.capImage);
   }, PAID_TIMEOUT_MS);
@@ -474,9 +468,9 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
     await go(page, "/assistant/home");
     await enterGenMode(page, "视频生成", GEN.video);
     await setVideoParams(page);
-    await uploadRef(page, FIXTURE_REAL_IMAGE);
+    await uploadReference(page, "图片1");
     const cap = (await readEstimate(page)) ?? 521;
-    const r = await startChat(page, { model: null, text: `[${RUN_ID}-VI] 让图中的小猫慢慢转头，画面安静，无音乐、无人声。`, keepComposer: true, media: "video", refCount: 1 });
+    const r = await startChat(page, { model: null, text: `[${RUN_ID}-VI] 让图中的小猫慢慢转头，画面安静，无音乐、无人声。`, keepComposer: true, media: "video", reference: "图片1" });
     expect(r.mediaCount, "会话里应出现生成的视频").toBeGreaterThan(0);
     // 「共消耗」已含视频费用，上限用界面预计 + 对话费用余量 100，选错模型或参数时会超出
     expect(r.balanceDrop, `扣费不应超过 预计 ${cap} + 对话余量 100`).toBeLessThanOrEqual(cap + 100);
@@ -487,10 +481,10 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
     await enterGenMode(page, "视频生成", GEN.video);
     await setVideoParams(page);
     if (DESKTOP) expect(await uploadBoxes(page), "视频模式应有视频上传框").toContain("视频");
-    const accept = await uploadRef(page, FIXTURE_VIDEO);
+    const accept = await uploadReference(page, "视频1");
     if (!DESKTOP) expect(accept, "视频模式应接受视频").toContain("video/");
     const cap = (await readEstimate(page)) ?? 1181;
-    const r = await startChat(page, { model: null, text: `[${RUN_ID}-VV] 参考这段视频的运镜，生成一段小猫在草地上走的视频，画面安静，无音乐、无人声。`, keepComposer: true, media: "video", refCount: 1 });
+    const r = await startChat(page, { model: null, text: `[${RUN_ID}-VV] 参考这段视频的运镜，生成一段小猫在草地上走的视频，画面安静，无音乐、无人声。`, keepComposer: true, media: "video", reference: "视频1" });
     expect(r.mediaCount, "会话里应出现生成的视频").toBeGreaterThan(0);
     // 含视频参考的预扣上限 = 界面预计（Web 无预计时用 Seedance 2.0 480P 5s 的 1,181），之后按实际结算退差额
     // 「共消耗」已含视频费用，上限用界面预计 + 对话费用余量 100，选错模型或参数时会超出
@@ -1233,8 +1227,26 @@ function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export async function checkSuggestedPrompt(page: Page) {
+  const input = page.locator(".home-input-area:visible .tiptap:visible");
+  const prompt = page.locator(".scene-prompt-row:visible, .scene-prompt-text:visible").first();
+  await prompt.waitFor({ state: "visible", timeout: 30_000 });
+  await input.waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByText(/引擎加载中|engine loading/i).filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 60_000 });
+  if ((await input.innerText()).trim()) await clearComposer(page);
+  expect((await input.innerText()).trim(), "推荐问点击前应为空").toBe("");
+  const text = (await prompt.innerText()).trim();
+  await prompt.click();
+  // 保留原来的自动发送观察窗口。慢设备等待本次回填，不重复点击。
+  await page.waitForTimeout(2000);
+  await waitFor(async () => {
+    expect(page.url(), "点推荐问不应直接发起会话").toMatch(/\/assistant\/home/);
+    return await input.isVisible() && (await input.innerText()).trim().length > 0;
+  }, { timeoutMs: 15_000, intervalMs: 250, message: '点「' + text + '」后输入框应被填入内容' });
+}
+
 async function clearComposer(page: Page): Promise<void> {
-  const area = page.locator(".home-input-area").first();
+  const area = page.locator(".home-input-area:visible").first();
   for (let i = 0; i < 20; i++) {
     const item = area.locator(".attachment-grid__item").first();
     if ((await item.count()) === 0) break;
@@ -1296,9 +1308,52 @@ export async function enterGenMode(page: Page, mode: "图片生成" | "视频生
   await waitFor(async () => (await area.innerText()).includes(model), { timeoutMs: 10_000, intervalMs: 300, message: `未切换到 ${model}` });
 }
 
+type Reference = "图片1" | "视频1";
+
+// 只把真实引用节点与附件栏配对。正文里手写的“图片1”、旧草稿或重复提示词都不能充当引用。
+async function matchesDraft(area: Locator, text: string, reference?: Reference) {
+  return area.evaluate((root, expected) => {
+    const editor = root.querySelector<HTMLElement>(".tiptap");
+    if (!editor) return false;
+    const items = root.querySelectorAll(".attachment-grid__item");
+    const labels = root.querySelectorAll(".attachment-grid__reference-name");
+    const chips = editor.querySelectorAll(".chip__attach-name");
+    const count = expected.reference ? 1 : 0;
+    if (items.length !== count || labels.length !== count || chips.length !== count) return false;
+    const clean = (s: string) => s.replace(/^[\s\u200b\ufeff]+|[\s\u200b\ufeff]+$/g, "");
+    if (!expected.reference) return clean(editor.innerText) === expected.text;
+    const chip = chips[0]!, label = labels[0]!;
+    if (!items[0]!.contains(label) || ![chip, label].every(el =>
+      el.getClientRects().length && clean(el.textContent ?? "") === expected.reference)) return false;
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.setEndBefore(chip);
+    if (clean(range.toString())) return false;
+    range.selectNodeContents(editor);
+    range.setStartAfter(chip);
+    return clean(range.toString()) === expected.text;
+  }, { text, reference });
+}
+
+export async function uploadReference(page: Page, reference: Reference, timeoutMs = 60_000) {
+  const area = page.locator(".home-input-area:visible");
+  await area.locator(".tiptap:visible").waitFor({ state: "visible", timeout: timeoutMs });
+  // 进入本轮生成模式之后再清空。不能在上传之后清空，否则引用也会被删掉。
+  if (!await matchesDraft(area, "")) await clearComposer(page);
+  await waitFor(() => matchesDraft(area, ""), {
+    timeoutMs: Math.min(timeoutMs, 5000), intervalMs: 150, message: "旧草稿或附件未清空，未发送",
+  });
+  const accept = await uploadRef(page, reference === "图片1" ? FIXTURE_REAL_IMAGE : FIXTURE_VIDEO);
+  await waitFor(() => matchesDraft(area, "", reference), {
+    timeoutMs, intervalMs: 200, message: "参考素材与输入框引用不一致，未发送",
+  });
+  step("已核对参考素材和输入框引用 " + reference);
+  return accept;
+}
+
 /** 生成模式下上传参考素材：首个文件走「上传参考内容」(.kfbox__btn)，之后走附件区的「+」；返回文件选择器的 accept */
 async function uploadRef(page: Page, file: string): Promise<string> {
-  const area = page.locator(".home-input-area").first();
+  const area = page.locator(".home-input-area:visible");
   const before = await area.locator(".attachment-grid__item").count();
   const chooser = page.waitForEvent("filechooser", { timeout: 15_000 });
   const first = area.locator(".kfbox__btn:visible").first();
@@ -1365,15 +1420,16 @@ export async function setVideoParams(page: Page, params = GEN.videoParams, timeo
   }
 }
 
-/** 桌面端输入区显示的「预计 N 积分」，用作这次生成的扣费上限；Web 没有时返回 null */
-async function readEstimate(page: Page): Promise<number | null> {
-  if (!DESKTOP) return null;
+/** Web 和桌面端都优先取当前输入区的预估值，等上传后重新计价。 */
+export async function readEstimate(page: Page): Promise<number | null> {
   let value: number | null = null;
   await waitFor(async () => {
-    const m = (await page.locator(".home-input-area").first().innerText()).replace(/\s+/g, " ").match(/预计 ([\d,]+) 积分/);
-    value = m ? parseAmount(m[1]!) : null;
-    return value !== null;
-  }, { timeoutMs: 20_000, intervalMs: 500 }).catch(() => undefined);
+    const m = (await page.locator(".home-input-area:visible").innerText()).match(/预计\s*([\d,]+)\s*积分/);
+    const next = m ? parseAmount(m[1]!) : null;
+    const stable = next !== null && next > 0 && next === value;
+    value = next;
+    return stable;
+  }, { timeoutMs: 20_000, intervalMs: 500 }).catch(() => { value = null; });
   console.log(`[预计] ${value ?? "未显示"}`);
   return value;
 }
@@ -1398,13 +1454,12 @@ interface ChatResult { url: string; reply: string; cost: number; balanceDrop: nu
 /** 在首页发起一个新会话（可选先切模型），等本轮结束，返回会话 URL、回复、本轮消耗与余额扣减 */
 async function startChat(
   page: Page,
-  opts: { model: { name: string; vendor: string | null } | null; text: string; keepComposer?: boolean; media?: "img" | "video"; files?: string[]; refCount?: number },
+  opts: { model: { name: string; vendor: string | null } | null; text: string; keepComposer?: boolean; media?: "img" | "video"; reference?: Reference },
 ): Promise<ChatResult> {
   if (!/\/assistant\/home/.test(page.url())) await go(page, "/assistant/home");
   if (!opts.keepComposer) await clearComposer(page);
   if (opts.model) { step(`选择模型 ${opts.model.name}`); await selectModel(page, opts.model); }
-  for (const file of opts.files ?? []) await uploadRef(page, file);
-  const r = await sendAndWait(page, opts.text, 0, opts.media, (opts.files?.length ?? 0) + (opts.refCount ?? 0));
+  const r = await sendAndWait(page, opts.text, 0, opts.media, opts.reference);
   return r;
 }
 
@@ -1436,10 +1491,22 @@ async function canSend(send: Locator) {
     getComputedStyle(el).pointerEvents !== "none");
 }
 
-export async function submitChat(page: Page, text: string, media?: "img" | "video", timeoutMs = 60_000) {
+export async function submitChat(page: Page, text: string, media?: "img" | "video", timeoutMs = 60_000, reference?: Reference) {
   const area = page.locator(".home-input-area:visible");
   const input = media ? area.locator(".tiptap:visible") : page.locator(".tiptap:visible").first();
-  await input.click();
+  if (reference) {
+    if (!media || !await matchesDraft(area, "", reference)) throw new Error("参考素材与输入框引用不一致，未发送");
+    // Tiptap 中间可能是附件组件。把光标移到文末，避免点击组件或插入到旧文本中间。
+    await input.evaluate(el => {
+      (el as HTMLElement).focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+  } else await input.click();
   let send: Locator | undefined;
   if (media) {
     await page.keyboard.insertText(text);
@@ -1455,7 +1522,7 @@ export async function submitChat(page: Page, text: string, media?: "img" | "vide
     if (media === "video") {
       for (const [label, option] of GEN.videoParams) await verifyVideoParam(page, label, option, Math.min(3000, timeoutMs));
     }
-    if ((await input.innerText()).trim() !== text) throw new Error("生成提示词与本轮不一致，未发送");
+    if (!await matchesDraft(area, text, reference)) throw new Error("生成提示词与本轮不一致，未发送");
     if (await send.count() !== 1 || !await canSend(send)) throw new Error("发送按钮状态已改变，未发送");
   } else {
     await page.keyboard.type(text);
@@ -1532,7 +1599,7 @@ export async function waitForChatUsage(
   });
 }
 
-async function sendAndWait(page: Page, text: string, bodiesBefore: number, media?: "img" | "video", refs = 0): Promise<ChatResult> {
+async function sendAndWait(page: Page, text: string, bodiesBefore: number, media?: "img" | "video", reference?: Reference): Promise<ChatResult> {
   const balance: number[] = [];
   const onBalance = async (r: PlaywrightResponse): Promise<void> => {
     if (!r.url().includes("balancebatch/query/balance")) return;
@@ -1545,16 +1612,16 @@ async function sendAndWait(page: Page, text: string, bodiesBefore: number, media
   const usageBefore = await page.locator(".chat-tool-usage .chat-tool-credit-value").count();
   page.on("response", onBalance);
   try {
-    const sentAt = await submitChat(page, text, media);
+    const sentAt = await submitChat(page, text, media, 60_000, reference);
     step("已进入会话，等待本轮回复与消耗记录");
     await page.waitForTimeout(3000);
     // 生成的图片以文件卡片（.file-card__image-preview）展示；只数它，避免把头像、用户上传的参考图算进去
     const sel0 = media === "video" ? "video" : ".file-card__image-preview";
     const mediaBaseline = media ? await page.locator(`.subapp-container ${sel0}`).count() : 0;
     const sel = sel0;
-    if (refs > 0) {
-      const inBubble = await page.locator(".subapp-container .justify-end img, .subapp-container .justify-end video").count();
-      expect(inBubble, "用户消息里应带上上传的参考素材").toBeGreaterThanOrEqual(refs);
+    if (reference) {
+      await page.locator(".subapp-container .justify-end img, .subapp-container .justify-end video")
+        .first().waitFor({ state: "attached", timeout: 15_000 });
     }
     await waitForChatUsage(page, sentAt, usageBefore, media);
     const cost = parseAmount(await page.locator(".chat-tool-usage .chat-tool-credit-value").last().innerText());
