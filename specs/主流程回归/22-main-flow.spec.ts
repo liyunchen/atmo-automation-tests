@@ -52,7 +52,9 @@ const GEN = DESKTOP
       videoLabel: "Seedance 2.0 480P 5s",
     };
 const CASE_TIMEOUT_MS = 180_000;
-const START_TIMEOUT_MS = desktopRun ? 740_000 : CASE_TIMEOUT_MS;
+const interactiveWeb = webRun && process.env.NAVOS_WEB_INTERACTIVE_LOGIN === "1" && process.env.NAVOS_WEB_HEADLESS !== "1";
+const webLoginTimeout = 300_000;
+const START_TIMEOUT_MS = desktopRun ? 740_000 : CASE_TIMEOUT_MS + (interactiveWeb ? webLoginTimeout : 0);
 const PAID_TIMEOUT_MS = 1_320_000; // 视频参考一轮实测约 9.5 分钟，媒体回填与结算再等 3～8 分钟
 const RUN_ID = `e2e${Date.now().toString(36)}`;
 const FIXTURE_IMAGE = resolve("fixtures/media-catalog/ok_500x500.jpg");
@@ -80,7 +82,7 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
   const historyChat = (key: "A" | "B"): HistoryChat => ({ key, marker: `[${RUN_ID}-${key}]`, url: sessions[key]! });
   let lastBalance: { value: number; at: number } | null = null;
 
-  async function launch(): Promise<void> {
+  async function launch(initial = false): Promise<void> {
     if (DESKTOP) {
       const auth = createAuthProvider();
       auth.preflight();
@@ -90,16 +92,33 @@ describeWeb(`模块 22 主流程（L5 / ${DESKTOP ? "桌面端" : "Web"}）`, ()
       await auth.assertLoggedIn(page);
       await ready(page);
     } else {
-      app = await launchNavosWeb();
-      page = await app.mainPage();
-      if (webRun) step('检查网页登录状态；如已过期，请重新运行 02。');
-      await assertWebLoggedIn(page, webRun ? 25_000 : undefined);
+      // W-002 重开后必须独立证明登录态保持，不能再次提示登录来修复测试结果。
+      const allowLogin = initial && interactiveWeb;
+      app = await launchNavosWeb().catch((error) => {
+        if (!allowLogin) throw error;
+        throw new Error("[navos-web:browser] 无法启动测试浏览器，请检查安装并关闭占用测试目录的其他窗口。");
+      });
+      page = await app.mainPage().catch((error) => {
+        if (!allowLogin) throw error;
+        if (/closed/i.test(String(error))) throw new Error("[navos-web:closed] 登录前测试窗口已关闭，请保持窗口打开并完成登录。");
+        throw new Error("[navos-web:load] 无法打开 Navos 登录页面，请检查执行设备与测试环境的连接。");
+      });
+      if (allowLogin) {
+        await assertWebLoggedIn(page, webLoginTimeout, () => {
+          const message = "请在执行设备的测试浏览器中登录 Navos 并选择企业，5 分钟内完成后将继续执行。";
+          step(message);
+          console.log(`[navos-web:waiting] ${message}`);
+        });
+      } else {
+        if (webRun) step('检查网页登录状态。');
+        await assertWebLoggedIn(page, webRun ? 25_000 : undefined);
+      }
       if (webRun) await ready(page);
     }
   }
 
   beforeAll(async () => {
-    await launch();
+    await launch(true);
     attachWatchers(page);
     console.log(`[模块22] 本轮标记 ${RUN_ID}`);
   }, START_TIMEOUT_MS);

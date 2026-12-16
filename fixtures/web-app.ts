@@ -5,7 +5,7 @@
  * 环境变量：
  *   NAVOS_L5_TARGET=web
  *   NAVOS_WEB_BASE_URL=https://test02-navos-pro-web.tec-develop.cn/1700/assistant/home   （打开的首页）
- *   NAVOS_WEB_PROFILE_DIR=<持久化 profile 目录>   （先用 scripts/主流程回归/web_login.mjs 人工登录一次）
+ *   NAVOS_WEB_PROFILE_DIR=<持久化 profile 目录>   （独立运行先用 scripts/主流程回归/web_login.mjs 登录）
  *   NAVOS_WEB_HEADLESS=1                           （可选，默认有界面）
  *
  * 登录态来自持久化 profile（等价于桌面端的 reuse-profile），不覆盖登录链路本身。
@@ -73,12 +73,24 @@ export async function launchNavosWeb(): Promise<NavosWebApp> {
   };
 }
 
-/** 登录态判定：与桌面端相同，读主界面 localStorage 里的 token */
-export async function assertWebLoggedIn(page: Page, timeoutMs = 60_000): Promise<void> {
+// Atmo 只在套件首次启动时允许人工登录。统一登录可能临时跳转到其他站点，
+// 仅在回到预期的国内版且账号入口可见后，才检查原有登录凭据是否存在。
+async function accountVisible(page: Page, origin: string): Promise<boolean> {
+  const url = new URL(page.url());
+  return url.origin === origin && url.pathname.startsWith("/1700/") &&
+    await page.locator("aside.left-sidebar .sidebar-bottom .user-profile").first().isVisible() &&
+    !await page.getByText("统一登录", { exact: true }).first().isVisible();
+}
+
+export async function assertWebLoggedIn(page: Page, timeoutMs = 60_000, onSignInRequired?: () => void): Promise<void> {
   const deadline = Date.now() + timeoutMs;
+  const origin = onSignInRequired ? new URL(requireEnv("NAVOS_WEB_BASE_URL")).origin : undefined;
+  let notified = false;
 
   while (Date.now() < deadline) {
-    const ok = await page
+    if (page.isClosed()) throw new Error("[navos-web:closed] 登录前测试窗口已关闭，请在执行设备上保持窗口打开并完成登录。");
+    const visible = !origin || await accountVisible(page, origin).catch(() => false);
+    const ok = visible && await page
       .evaluate((key: string) => {
         try {
           const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as { DATA?: { token?: unknown } } | null;
@@ -94,8 +106,13 @@ export async function assertWebLoggedIn(page: Page, timeoutMs = 60_000): Promise
       return;
     }
 
-    await page.waitForTimeout(500);
+    if (onSignInRequired && !notified) {
+      onSignInRequired();
+      notified = true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, Math.max(0, deadline - Date.now()))));
   }
 
+  if (onSignInRequired) throw new Error("[navos-web:deadline] 5 分钟内未确认网页登录，请在执行设备的测试窗口完成登录和企业选择。");
   throw new Error("Web 页面未处于已登录态：profile 里没有有效 token，需要重新运行 scripts/主流程回归/web_login.mjs 登录");
 }
