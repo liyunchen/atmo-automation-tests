@@ -1462,6 +1462,57 @@ export async function submitChat(page: Page, text: string, media?: "img" | "vide
   return sentAt;
 }
 
+// 消息已经发送：条款和工具授权只能在本轮会话处理，不回到输入框重发。
+export async function waitForChatUsage(
+  page: Page, sentAt: number, usageBefore: number, media?: "img" | "video",
+  { timeoutMs = media ? 840_000 : 300_000, intervalMs = 2000, termsTimeoutMs = 180_000 } = {},
+) {
+  const agree = page.getByRole("button", { name: "我已知晓并同意" }).filter({ visible: true });
+  const confirm = page.locator(".subapp-container button:visible", { hasText: /^\s*确定\s*$/ }).last();
+  const autoAccept = !guidedRun && process.env.NAVOS_E2E_ACCEPT_MATERIAL_TERMS === "1";
+  const notify = (message: string) => {
+    step(message);
+    if (!guidedRun) console.log(message);
+  };
+  let termsDeadline: number | undefined;
+  let waiting = false;
+  let toolPrompted = false;
+  await waitFor(async () => {
+    // 条款优先于一般工具卡片。弹窗仍在时不能点下层按钮或拿消耗记录提前结束。
+    if (media && await agree.count()) {
+      if (termsDeadline === undefined) {
+        termsDeadline = Date.now() + termsTimeoutMs;
+        if (autoAccept) {
+          await agree.click({ timeout: 3000 });
+        } else {
+          notify(`[待人工处理] 请在 Navos 中阅读「素材合规承诺」，自行决定是否点击「我已知晓并同意」。最多等待${Math.ceil(termsTimeoutMs / 1000)}秒，请勿重复发送。`);
+          await page.bringToFront().catch(() => {});
+        }
+      }
+      waiting = true;
+      if (Date.now() >= termsDeadline) throw new Error("「素材合规承诺」仍在等待确认。消息已发送，请核对当前会话、生成任务和积分，勿直接重跑");
+      return false;
+    }
+    if (waiting) {
+      waiting = false;
+      notify("「素材合规承诺」提示已消失，继续核对本轮结果，请勿重复发送。");
+    }
+    if (media && !toolPrompted && await confirm.isVisible()) {
+      toolPrompted = true;
+      if (guidedRun) step("请在测试窗口核对工具调用和费用，自行决定是否点击确定。");
+      else { console.log("[授权] 出现工具调用卡片，点击「确定」"); await confirm.click(); }
+    }
+    const ends = await page.locator(".chat-tool-usage").evaluateAll((els) => els.filter((e) => e.querySelector(".chat-tool-credit-value")).map((e) => Date.parse(e.querySelector("time")?.getAttribute("datetime") ?? "")));
+    return ends.some((t) => t >= sentAt - 60_000) || (await page.locator(".chat-tool-usage .chat-tool-credit-value").count()) > usageBefore;
+  }, {
+    timeoutMs, intervalMs,
+    get message() {
+      if (waiting) return "「素材合规承诺」确认超时。消息已发送，请核对当前会话、生成任务和积分，勿直接重跑";
+      return `${media ? 14 : 5} 分钟内本轮未结束（未出现「共消耗」）`;
+    },
+  });
+}
+
 async function sendAndWait(page: Page, text: string, bodiesBefore: number, media?: "img" | "video", refs = 0): Promise<ChatResult> {
   const balance: number[] = [];
   const onBalance = async (r: PlaywrightResponse): Promise<void> => {
@@ -1486,31 +1537,7 @@ async function sendAndWait(page: Page, text: string, bodiesBefore: number, media
       const inBubble = await page.locator(".subapp-container .justify-end img, .subapp-container .justify-end video").count();
       expect(inBubble, "用户消息里应带上上传的参考素材").toBeGreaterThanOrEqual(refs);
     }
-    // 本轮结束的标志：回复下方出现「共消耗」。
-    // 图片/视频生成前账号须同意「素材合规承诺」；未同意时会弹出确认卡片，生成不会提交
-    let accepted = false;
-    let approved = false;
-    await waitFor(async () => {
-      // 智能体调用生成工具时会出现工具卡片（调用工具 / 生成图片或视频 / 编辑 / 确定），需要用户点「确定」授权后才执行
-      const confirmBtn = page.locator(".subapp-container button:visible", { hasText: /^\s*确定\s*$/ }).last();
-      if (media && !approved && (await confirmBtn.isVisible().catch(() => false))) {
-        approved = true;
-        if (guidedRun) step("请在测试窗口核对工具调用和费用，自行决定是否点击确定。");
-        else { console.log("[授权] 出现工具调用卡片，点击「确定」"); await confirmBtn.click(); }
-      }
-      const agree = page.getByRole("button", { name: "我已知晓并同意" }).last();
-      if (!accepted && media && (await agree.isVisible().catch(() => false))) {
-        if (guidedRun) { step("素材条款等待人工处理，请在测试窗口阅读后自行决定。"); accepted = true; return false; }
-        if (process.env.NAVOS_E2E_ACCEPT_MATERIAL_TERMS !== "1") {
-          throw new Error("账号未同意「素材合规承诺」，生成未提交。确认可代为同意后设置 NAVOS_E2E_ACCEPT_MATERIAL_TERMS=1 重跑");
-        }
-        accepted = true;
-        await agree.click();
-      }
-      // 以「本轮结束时间」晚于发送时刻的「共消耗」为准（会话内追问时，历史轮次的共消耗不一定渲染）
-      const ends = await page.locator(".chat-tool-usage").evaluateAll((els) => els.filter((e) => e.querySelector(".chat-tool-credit-value")).map((e) => Date.parse(e.querySelector("time")?.getAttribute("datetime") ?? "")));
-      return ends.some((t) => t >= sentAt - 60_000) || (await page.locator(".chat-tool-usage .chat-tool-credit-value").count()) > usageBefore;
-    }, { timeoutMs: media ? 840_000 : 300_000, intervalMs: 2000, message: `${media ? 14 : 5} 分钟内本轮未结束（未出现「共消耗」）` });
+    await waitForChatUsage(page, sentAt, usageBefore, media);
     const cost = parseAmount(await page.locator(".chat-tool-usage .chat-tool-credit-value").last().innerText());
     const bodies = await page.locator(".markdown-body").allInnerTexts();
     const reply = (bodies[bodies.length - 1] ?? "").trim();

@@ -3,10 +3,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 vi.hoisted(() => {
+  process.env.NAVOS_E2E_ACCEPT_MATERIAL_TERMS = "0";
   process.env.NAVOS_TEST_LAYER = "offline";
   process.env.NAVOS_L5_TARGET = "web";
 });
-import { submitChat, enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
+import { waitForChatUsage, submitChat, enterGenMode, matchesModelLabel, openHistoryChat, selectModel, setVideoParams, verifyVideoParam } from "../specs/主流程回归/22-main-flow.spec.ts";
 
 const qwen = { vendor: "通义千问", name: "Qwen 3.8 Flash" };
 const glm = { vendor: "智谱", name: "GLM 5.3 Flash" };
@@ -443,4 +444,52 @@ it("普通对话仍用一次回车，停在首页时不再补点按钮", async (
   await page.locator("#send").evaluate(el => el.classList.remove("send-btn--disabled"));
   await expect(submitChat(page, "[e2etest-A] 收到", undefined, 450)).rejects.toThrow(/仍在首页/);
   expect([submitGuard.mock.calls.length, await page.title()]).toEqual([1, "Enter"]);
+});
+
+const termsTiming = { timeoutMs: 1400, intervalMs: 25, termsTimeoutMs: 950 };
+async function setupTerms() {
+  submitGuard.mockReset();
+  await page.setContent(`<main class="subapp-container">
+    <button id="agree" onclick="document.title+='agree';this.remove()">我已知晓并同意</button>
+    <button id="tool" hidden onclick="document.title+='tool'">确定</button>
+    <div class="chat-tool-usage"><span class="chat-tool-credit-value">旧记录</span></div></main>`);
+}
+
+it.each(["img", "video"] as const)("%s 条款等待本人操作，留在同一会话核对新消耗", async (media) => {
+  await setupTerms();
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const result = waitForChatUsage(page, Date.now(), 1, media, termsTiming);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining("待人工处理")));
+    expect(await page.title()).toBe("");
+    await page.locator("#agree").click(); // 离线页面模拟用户本人确认
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining("继续核对")));
+    await page.locator("main").evaluate(el => el.insertAdjacentHTML("beforeend", '<div class="chat-tool-usage"><span class="chat-tool-credit-value">本轮</span></div>'));
+    await result;
+    expect([await page.title(), submitGuard.mock.calls.length]).toEqual(["agree", 0]);
+    expect(log.mock.calls.filter(([s]) => String(s).includes("待人工处理"))).toHaveLength(1);
+  } finally { log.mockRestore(); }
+});
+
+it("条款未处理时不点底层工具确定、不以已有消耗放行，超时提示核对且不重发", async () => {
+  await setupTerms();
+  await page.locator("#tool").evaluate(el => el.removeAttribute("hidden"));
+  await expect(waitForChatUsage(page, Date.now(), 0, "img", { ...termsTiming, termsTimeoutMs: 110 })).rejects.toThrow(/素材合规承诺.*勿直接重跑/);
+  expect([await page.title(), submitGuard.mock.calls.length]).toEqual(["", 0]);
+});
+
+it("仅关闭条款不等于生成完成，旧消耗不能通过", async () => {
+  await setupTerms();
+  const result = waitForChatUsage(page, Date.now(), 1, "img", { ...termsTiming, timeoutMs: 450 });
+  await page.waitForTimeout(100);
+  await page.locator("#agree").evaluate(el => el.remove());
+  await expect(result).rejects.toThrow(/未出现「共消耗」/);
+  expect([await page.title(), submitGuard.mock.calls.length]).toEqual(["", 0]);
+});
+
+it("未弹条款时照常读取本轮消耗", async () => {
+  await setupTerms();
+  await page.locator("#agree").evaluate(el => el.setAttribute("hidden", ""));
+  await waitForChatUsage(page, Date.now(), 0, "video", termsTiming);
+  expect(await page.title()).toBe("");
 });
