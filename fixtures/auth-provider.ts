@@ -102,9 +102,13 @@ async function waitForLoggedIn(page: Page, timeoutMs: number): Promise<void> {
 class ReuseProfileAuth implements AuthProvider {
   readonly mode = "reuse-profile" as const;
   readonly unattended = true;
-  readonly description = "复用人工登录一次后保存的 Electron userData 模板（未覆盖登录链路本身）";
+  readonly description = process.platform === "darwin" && process.env.NAVOS_E2E_REAL_PROFILE === "1"
+    ? "复用本机 Navos 已登录的默认目录（未覆盖登录链路本身）"
+    : "复用人工登录一次后保存的 Electron userData 模板（未覆盖登录链路本身）";
 
   preflight(): void {
+    // 与 launchNavosApp 的隔离开关保持一致，真实目录模式仍在启动后检查登录态。
+    if (process.platform === "darwin" && process.env.NAVOS_E2E_REAL_PROFILE === "1") return;
     const template = process.env.NAVOS_APP_USER_DATA_TEMPLATE?.trim();
 
     if (!template) {

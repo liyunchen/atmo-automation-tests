@@ -68,10 +68,12 @@ npm run 回归:web:探测           # 重新探测页面可点元素 → 结果/
 用例：`specs/主流程回归/22-main-flow.spec.ts`（与 Web 共用的 55 条，`NAVOS_L5_TARGET=desktop`）+ `specs/主流程回归/20-desktop-e2e.spec.ts`（原桌面端用例，25 条 + 7 条 todo，含资源库 10 条）。登录方式为复用已登录的 profile（不覆盖登录链路）。
 
 ```bash
-# 完全退出客户端 → 复制已登录的 profile 作为模板
-npm run 回归:桌面端:模板          # 复制到 /tmp/navos-template
+# 完全退出客户端。macOS 默认复用本机已登录的 Navos 目录，无需临时模板。
 npm run 回归:桌面端:海外版        # Whistle 规则切到 test01，客户端为 global 构建
 npm run 回归:桌面端:国内版        # Whistle 规则切到 test02，客户端为 cn 构建
+# 需要隔离目录时，退出客户端后先复制模板，再明确开启隔离。
+npm run 回归:桌面端:模板          # 复制到 /tmp/navos-template
+NAVOS_E2E_REAL_PROFILE=0 npm run 回归:桌面端:国内版
 ```
 
 两个文件都按 `NAVOS_L5_TARGET` 切换目标：`web` 用 Chromium（`fixtures/web-app.ts`），`desktop` 启动客户端（`fixtures/electron-app.ts`）。

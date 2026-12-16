@@ -141,7 +141,9 @@ if (layer === "L5") {
     }
     const modes = ["interactive-desktop", "reuse-profile", "manual-inject", "e2e-ticket"];
     if (!modes.includes(mode)) errors.push(`NAVOS_E2E_AUTH_MODE 非法，可选：${modes.join(" / ")}`);
-    if (mode === "reuse-profile") exists("NAVOS_APP_USER_DATA_TEMPLATE");
+    // macOS 真实 profile 直接由客户端加载，只有隔离启动才会复制模板。
+    const realMacProfile = process.platform === "darwin" && process.env.NAVOS_E2E_REAL_PROFILE === "1";
+    if (mode === "reuse-profile" && !realMacProfile) exists("NAVOS_APP_USER_DATA_TEMPLATE");
     if (mode === "manual-inject") {
       required("NAVOS_E2E_UID");
       required("NAVOS_E2E_TOKEN");
